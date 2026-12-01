@@ -2,7 +2,6 @@ const POLL_MS = 750;
 const MAX_TITLE_LENGTH = 20; // truncate long titles in the "Now" display
 
 let songs = [];
-let sortBy = ''; // '' = catalog order, 'title'
 let lastScrolledSelectedId = null; // only auto-scroll when the selection actually changes, not on every poll
 let state = {
   hasSelection: false, selectedSongId: 0, selectedTitle: '', selectedTempo: 0,
@@ -15,11 +14,8 @@ let defaultSongId = 0;
 let logoId = 0;
 
 const el = {
-  search: document.getElementById('search'),
-  sortBy: document.getElementById('sort-by'),
   list: document.getElementById('song-list'),
   nowTitle: document.getElementById('now-title'),
-  nowTempo: document.getElementById('now-tempo'),
   upNext: document.getElementById('up-next'),
   startBtn: document.getElementById('start-btn'),
   logoBtn: document.getElementById('logo-btn'),
@@ -44,46 +40,10 @@ function showError(message) {
   el.error.textContent = message || '';
 }
 
-function clearSearch() {
-  el.search.value = '';
-  renderList();
-}
-
-function populateSortOptions() {
-  const options = [
-    { value: 'title', label: 'TITLE' },
-    { value: 'tempo', label: 'TEMPO' },
-  ];
-  el.sortBy.innerHTML = '';
-  for (const opt of options) {
-    const option = document.createElement('option');
-    option.value = opt.value;
-    option.textContent = opt.label;
-    el.sortBy.appendChild(option);
-  }
-}
-
-function sortedSongs() {
-  const query = el.search.value.trim().toLowerCase();
-  let list = songs
-    .filter((s) => !query || s.title.toLowerCase().includes(query) || s.artist?.toLowerCase().includes(query))
-    .sort((a, b) => a.title.localeCompare(b.title)); // always sort by ID first, so that the catalog order is stable
-
-  switch (sortBy) {
-    case 'title':
-      return list;
-    case 'tempo':
-      return [...list].sort((a, b) => a.tempo - b.tempo);
-    default:
-      return [...list].sort((a, b) =>
-        ((a.extra && a.extra[sortBy]) || '').localeCompare((b.extra && b.extra[sortBy]) || ''));
-  }
-}
-
 function renderList() {
   el.list.innerHTML = '';
   let i = 0;
-  for (const song of sortedSongs()) {
+  for (const song of songs) {
     const li = document.createElement('li');
     li.tabIndex = i; // make the whole row focusable for keyboard navigation
     i++;
@@ -116,21 +76,12 @@ function renderState() {
   if (state.running) {
     const playingTitle = state.playingTitle.length > MAX_TITLE_LENGTH ? state.playingTitle.slice(0, MAX_TITLE_LENGTH - 3) + '...' : state.playingTitle;
     el.nowTitle.textContent = `Playing: ${playingTitle}`;
-    el.nowTempo.textContent = `${state.playingTempo} BPM`;
   } else if (state.hasSelection) {
     const selectedTitle = state.selectedTitle.length > MAX_TITLE_LENGTH ? state.selectedTitle.slice(0, MAX_TITLE_LENGTH - 3) + '...' : state.selectedTitle;
     el.nowTitle.textContent = `Selected: ${selectedTitle}`;
-    el.nowTempo.textContent = `${state.selectedTempo} BPM`;
   } else {
     el.nowTitle.textContent = 'No song selected';
-    el.nowTempo.textContent = '';
   }
-  if (state.no_click || !state.playingTempo) {
-    el.nowTempo.style.display = 'none';
-  } else {
-    el.nowTempo.style.display = '';
-  }
-
   el.upNext.textContent =
     state.running && state.selectedSongId !== state.playingSongId
       ? `Up next: ${state.selectedTitle}`
@@ -154,7 +105,7 @@ function renderState() {
   // manually scrolling the list on every 750ms poll tick.
   if (state.hasSelection && state.selectedSongId !== lastScrolledSelectedId) {
     el.list.querySelector(`[data-id="${state.selectedSongId}"]`)
-      ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      ?.scrollIntoView({ block: 'center', behavior: 'smooth', inline: 'nearest' });
   }
   lastScrolledSelectedId = state.selectedSongId;
 }
@@ -164,7 +115,6 @@ async function selectSong(id) {
   try {
     state = await api('POST', '/api/select', { id });
     renderState();
-    clearSearch();
   } catch (err) {
     showError(err.message);
   }
@@ -192,12 +142,6 @@ function getCategoryIds() {
     }
   })
 }
-
-el.search.addEventListener('input', renderList);
-el.sortBy.addEventListener('change', () => {
-  sortBy = el.sortBy.value;
-  renderList();
-});
 
 el.startBtn.addEventListener('click', async () => {
   try {
@@ -334,7 +278,6 @@ document.addEventListener('keydown', (e) => {
       api('GET', '/api/data'),
       api('GET', '/api/state')
     ]);
-    populateSortOptions();
     renderList();
     renderState();
     getCategoryIds();
