@@ -2,7 +2,7 @@
 
 body {
   margin: 0;
-  padding: 1rem;
+  padding: .25rem;
   height: 100vh;
   height: 100dvh; /* accounts for mobile browser chrome (address bar, etc.); ignored where unsupported, 100vh above still applies */
   display: flex;
@@ -35,7 +35,6 @@ h1 {
 #song-list-wrap {
   flex: 1 1 auto;
   min-height: 0;
-  margin-bottom: 1.5rem;
 }
 
 #song-list {
