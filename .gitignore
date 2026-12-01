@@ -1,5 +1,6 @@
 config.*
-data.*
+data.json
+data_directory
 notes.txt
 songarooni.log
 data_directory

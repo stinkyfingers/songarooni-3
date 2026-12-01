@@ -59,23 +59,27 @@ func (s *Slideshow) cycle(ctx context.Context, feature data.Feature) {
 		i = (i + 1) % len(feature.FeatureItems)
 	}
 
-	type categoryIteration struct {
-		data.Feature
-		currentIndex int
-	}
-
-	// category frequency map defaults and overrides
-	categoryFrequencyMap := make(map[string]categoryIteration)
+	var categoryFeatures []data.Feature
 	for _, feature := range s.data {
 		if feature.Category == "" {
 			continue
 		}
-		categoryFrequencyMap[feature.Category] = categoryIteration{Feature: feature, currentIndex: 0}
+		categoryFeatures = append(categoryFeatures, feature)
+	}
+
+	// category name: frequency as determined by this feature, falling back to category frequency
+	categoryFrequencyMap := make(map[string]int)
+	for _, categoryConfig := range categoryFeatures {
+		if categoryConfig.Frequency == 0 {
+			continue
+		}
+		categoryFrequencyMap[categoryConfig.Category] = categoryConfig.Frequency
 	}
 	for _, categoryConfig := range feature.CategoryConfigs {
-		category := categoryFrequencyMap[categoryConfig.Category]
-		category.Feature.Frequency = categoryConfig.Frequency
-		categoryFrequencyMap[categoryConfig.Category] = category
+		if categoryConfig.Frequency == 0 {
+			continue
+		}
+		categoryFrequencyMap[categoryConfig.Category] = categoryConfig.Frequency
 	}
 
 	for {
@@ -83,20 +87,21 @@ func (s *Slideshow) cycle(ctx context.Context, feature data.Feature) {
 		if !s.displayData(ctx, data) {
 			return // ctx was canceled (or the path was unjoinable) — stop the goroutine, same as the old inline return did
 		}
-		for category := range categoryFrequencyMap {
-			categoryIteration := categoryFrequencyMap[category]
-			if categoryIteration.Frequency > 0 && i%categoryIteration.Frequency == categoryIteration.Frequency-1 && len(categoryIteration.FeatureItems) > categoryIteration.currentIndex {
-				if !s.displayData(ctx, categoryIteration.FeatureItems[categoryIteration.currentIndex]) {
+		for j, category := range categoryFeatures {
+			categoryIteration := categoryFeatures[j]
+			categoryFrequency, ok := categoryFrequencyMap[category.Category]
+			if !ok || categoryFrequency < 1 {
+				continue
+			}
+			index := categoryIteration.GetFeatureItemIndex()
+			if categoryFrequency > 0 && i%categoryFrequency == categoryFrequency-1 && len(categoryIteration.FeatureItems) > index {
+				if !s.displayData(ctx, categoryIteration.FeatureItems[index]) {
 					log.Println("error displaying category", category)
 					continue
 				}
+				categoryIteration.IncrementFeatureItemIndex()
 			}
-			// set iteration on OG object
-			categoryIteration.currentIndex += 1
-			if categoryIteration.currentIndex >= len(categoryIteration.FeatureItems) {
-				categoryIteration.currentIndex = 0
-			}
-			categoryFrequencyMap[category] = categoryIteration
+			categoryFeatures[j] = categoryIteration
 		}
 
 		advanceIndex()
