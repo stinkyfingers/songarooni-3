@@ -4,6 +4,7 @@
   var layers = [document.getElementById("a"), document.getElementById("b")];
   var activeLayer = 0;
   var videoSuffixes = [".mp4"];
+  var overlay = document.getElementById("overlay");
 
   function isVideo(url) {
     return videoSuffixes.some(function (s) { return url.toLowerCase().endsWith(s); });
@@ -91,23 +92,45 @@
     layers[nextLayer] = newEl; // keep the array pointed at the real current DOM element
   }
 
-  // Pushed by this server's own /events route — each message's data is the
+  // Pushed by this server's own /featureItem route — each message's data is the
   // next slide's URL to show. No polling: the server alone decides what
   // plays and when, and the page just reacts. EventSource reconnects on
   // its own after a drop, so no manual retry handling is needed here.
-  var eventSource = new EventSource("/events");
-  eventSource.onopen = function () {
-    console.log("SSE connected");
+  var featureItemEventSource = new EventSource("/featureItem");
+  featureItemEventSource.onopen = function () {
     document.getElementById("error").textContent = "";
   };
 
   // Listen for the custom "data" event sent by Go (see sseHandler).
-  eventSource.addEventListener("data", function (event) {
+  featureItemEventSource.addEventListener("data", function (event) {
     showSlide(event.data);
+    if (overlay.style.opacity === "1") {
+      overlay.style.opacity = "0";
+    }
   });
 
-  eventSource.onerror = function () {
-    console.log("SSE connection error; the browser will retry automatically");
+  featureItemEventSource.onerror = function () {
+    document.getElementById("error").textContent = "Failed to connect to server";
+  };
+
+  var featureEventSource = new EventSource("/feature");
+  featureEventSource.onopen = function () {
+    document.getElementById("error").textContent = "";
+  };
+
+  featureEventSource.addEventListener("data", function (event) {
+    if (!event.data) return;
+    const featureData = JSON.parse(event.data);
+    if (!featureData.title || featureData.category) {
+      overlay.style.opacity = "0";
+      return;
+    }
+    overlay.innerHTML = `Now playing: ${featureData.title}`;
+    overlay.style.opacity = "1";
+  });
+
+  featureEventSource.onerror = function () {
+    console.log("Feature SSE connection error; the browser will retry automatically");
     document.getElementById("error").textContent = "Failed to connect to server";
   };
 

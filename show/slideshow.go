@@ -3,6 +3,7 @@ package show
 import (
 	"context"
 	_ "embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -25,7 +26,8 @@ type Slideshow struct {
 
 	defaultLength    time.Duration
 	controlPanelPort int
-	stateChan        chan string
+	featureItemChan  chan string
+	featureChan      chan data.Feature
 
 	// advanceChan carries one signal per POST /advance — the browser's way
 	// of telling displayData it actually revealed the current slide, so
@@ -56,7 +58,8 @@ func New(showPort int, parentDir string, featureData data.Data, defaultLength ti
 		dataMap:          dataMap,
 		defaultLength:    defaultLength,
 		controlPanelPort: controlPanelPort,
-		stateChan:        make(chan string),
+		featureItemChan:  make(chan string),
+		featureChan:      make(chan data.Feature),
 		advanceChan:      make(chan struct{}, 1),
 		ctx:              context.Background(), // overwritten by Run; keeps Show safe to call even earlier
 	}
@@ -71,7 +74,8 @@ func (s *Slideshow) Run(ctx context.Context) (func(context.Context) error, error
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /bkgd.jpg", s.handleBkgd)
 	mux.HandleFunc("GET /images/", s.handleImages)
-	mux.HandleFunc("GET /events", s.sseHandler)
+	mux.HandleFunc("GET /featureItem", s.sseFeatureItemHandler)
+	mux.HandleFunc("GET /feature", s.sseFeatureHandler)
 	mux.HandleFunc("POST /advance", s.handleAdvance)
 	mux.Handle("GET /", http.FileServerFS(webAssets)) // index.html, app.js, styles.css
 
@@ -100,7 +104,7 @@ func (s *Slideshow) handleAdvance(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (s *Slideshow) sseHandler(w http.ResponseWriter, r *http.Request) {
+func (s *Slideshow) sseFeatureItemHandler(w http.ResponseWriter, r *http.Request) {
 	// Set required SSE headers
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
@@ -115,14 +119,40 @@ func (s *Slideshow) sseHandler(w http.ResponseWriter, r *http.Request) {
 
 	for {
 		select {
-		case msg := <-s.stateChan:
+		case msg := <-s.featureItemChan:
 			w.Write([]byte("event: data\ndata: " + msg + "\n\n"))
 			flusher.Flush()
 		case <-r.Context().Done():
 			return
 		}
 	}
+}
 
+func (s *Slideshow) sseFeatureHandler(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "Streaming unsupported", http.StatusInternalServerError)
+		return
+	}
+
+	for {
+		select {
+		case msg := <-s.featureChan:
+			j, err := json.Marshal(msg)
+			if err != nil {
+				log.Printf("error marshaling data")
+				continue
+			}
+			w.Write([]byte("event: data\ndata:" + string(j) + "\n\n"))
+			flusher.Flush()
+		case <-r.Context().Done():
+			return
+		}
+	}
 }
 
 func (s *Slideshow) handleImages(w http.ResponseWriter, r *http.Request) {

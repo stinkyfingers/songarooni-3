@@ -30,3 +30,15 @@ html, body {
   color: red;
   font-size: 20px;
 }
+
+#overlay {
+    bottom: 5%;
+    right: 2%;
+    position: absolute;
+    color: #eee;
+    font-family: arial;
+    font-size: 3em;
+    text-shadow: 3px 3px #444;
+    transition: opacity 1000ms;
+    opacity: 0;
+}

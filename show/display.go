@@ -40,13 +40,20 @@ func (s *Slideshow) Show(id int) {
 	s.cancelShow = cancel
 	s.showMu.Unlock()
 
-	go s.cycle(ctx, id, deck)
+	go s.cycle(ctx, deck)
+	go func() {
+		select {
+		case s.featureChan <- deck:
+		case <-ctx.Done():
+			return
+		}
+	}()
 }
 
-// cycle pushes deck's slides to stateChan one at a time, holding each on
+// cycle pushes deck's slides to featureItemChan one at a time, holding each on
 // screen for its own dwell duration (see dwell) before moving to the next,
 // until ctx is done.
-func (s *Slideshow) cycle(ctx context.Context, id int, feature data.Feature) {
+func (s *Slideshow) cycle(ctx context.Context, feature data.Feature) {
 	i := 0
 	advanceIndex := func() {
 		i = (i + 1) % len(feature.FeatureItems)
@@ -107,7 +114,7 @@ func (s *Slideshow) displayData(ctx context.Context, featureItem data.FeatureIte
 	}
 
 	select {
-	case s.stateChan <- u:
+	case s.featureItemChan <- u:
 	case <-ctx.Done():
 		return false
 	}

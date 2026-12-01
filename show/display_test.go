@@ -49,7 +49,7 @@ func TestShowPushesFirstSlideImmediately(t *testing.T) {
 	s.Show(1)
 
 	want := "/images/" + filepath.Join("song-one", "a.png")
-	if got := recvOrTimeout(t, s.stateChan); got != want {
+	if got := recvOrTimeout(t, s.featureItemChan); got != want {
 		t.Fatalf("expected %q, got %q", want, got)
 	}
 }
@@ -69,11 +69,11 @@ func TestShowCancelsPreviousCycle(t *testing.T) {
 	s := New(0, parentDir, featureData, time.Duration(1000)*time.Millisecond, 8080)
 
 	s.Show(1)
-	recvOrTimeout(t, s.stateChan) // consume song 1's first push
+	recvOrTimeout(t, s.featureItemChan) // consume song 1's first push
 
 	s.Show(2)
 	want := "/images/" + filepath.Join("song-two", "x.png")
-	if got := recvOrTimeout(t, s.stateChan); got != want {
+	if got := recvOrTimeout(t, s.featureItemChan); got != want {
 		t.Fatalf("expected the new deck's slide %q, got %q", want, got)
 	}
 }
@@ -86,7 +86,7 @@ func TestShowHandlesUnknownID(t *testing.T) {
 
 	s.Show(999)
 
-	if got := recvOrTimeout(t, s.stateChan); got != "/images" {
+	if got := recvOrTimeout(t, s.featureItemChan); got != "/images" {
 		t.Fatalf("expected /images (the empty-path marker joined in), got %q", got)
 	}
 }
@@ -105,7 +105,7 @@ func TestShowDoesNotPanicOrCycleWhenMainDeckMissing(t *testing.T) {
 	s.Show(1) // must not panic
 
 	select {
-	case got := <-s.stateChan:
+	case got := <-s.featureItemChan:
 		t.Fatalf("expected no push since the main deck failed to resolve, got %q", got)
 	case <-time.After(200 * time.Millisecond):
 	}
@@ -128,7 +128,7 @@ func TestShowStillDisplaysMainDeckWhenCommercialsAndLogoAreEmpty(t *testing.T) {
 	s.Show(1)
 
 	want := "/images/" + filepath.Join("song-one", "a.png")
-	if got := recvOrTimeout(t, s.stateChan); got != want {
+	if got := recvOrTimeout(t, s.featureItemChan); got != want {
 		t.Fatalf("expected the main deck's slide despite empty commercials/logo/candid, got %q", got)
 	}
 }
@@ -153,7 +153,7 @@ func TestShowInterleavesCandid(t *testing.T) {
 	s.Show(1)
 
 	wantMain := "/images/" + filepath.Join("song-one", "a.png")
-	if got := recvOrTimeout(t, s.stateChan); got != wantMain {
+	if got := recvOrTimeout(t, s.featureItemChan); got != wantMain {
 		t.Fatalf("expected the main deck's slide first, got %q", got)
 	}
 	s.Show(2)
@@ -162,7 +162,7 @@ func TestShowInterleavesCandid(t *testing.T) {
 	// generous margin beyond that (plus crossfadePadding) rather than the
 	// default 1s recvOrTimeout allows.
 	select {
-	case got := <-s.stateChan:
+	case got := <-s.featureItemChan:
 		wantCandid := "/images/" + filepath.Join("candid", "c1.jpg")
 		if got != wantCandid {
 			t.Fatalf("expected the interleaved candid slide %q, got %q", wantCandid, got)
@@ -190,7 +190,7 @@ func TestShowDoesNotPanicWhenFrequenciesAreZero(t *testing.T) {
 	s.Show(1) // must not panic on the first (or any) iteration
 
 	want := "/images/" + filepath.Join("song-one", "a.png")
-	if got := recvOrTimeout(t, s.stateChan); got != want {
+	if got := recvOrTimeout(t, s.featureItemChan); got != want {
 		t.Fatalf("expected the main deck's slide, got %q", got)
 	}
 }
