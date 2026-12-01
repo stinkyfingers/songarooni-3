@@ -120,7 +120,7 @@ That's it — no other configuration needed. The hostname becomes `<hostname>.lo
 - Edit fstab:
   - `sudo nano /etc/fstab`
   - Add line (replace UUID and filesystem type as appropriate):
-    - `UUID=ABCD-1234 /mnt/gigastone exfat defaults,nofail,x-systemd.device-timeout=10 0 0`
+    - `UUID=ABCD-1234 /mnt/gigastone exfat defaults,nofail,x-systemd.device-timeout=10,uid=1000,gid=1000,umask=0022 0 0`
 - Reload systemd:
   - `sudo systemctl daemon-reload`
 - Unmount existing automount, if applicable:
