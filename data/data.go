@@ -44,7 +44,6 @@ var supportedImageExts = map[string]string{
 	".png": "image", ".jpg": "image", ".jpeg": "image", ".gif": "image", ".mp4": "video",
 }
 
-// TODO pass in config rather than just the dataDir and defaultLength, so that we can use the per-row frequencies if present.
 func LoadJSON(filename, dataDir string, defaultLength time.Duration) (Data, error) {
 	file, err := os.Open(filename)
 	if err != nil {

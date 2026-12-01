@@ -116,3 +116,18 @@ func TestLoadJSONDropsBrokenPlainSongWithoutIncludeEmptySongs(t *testing.T) {
 		t.Fatalf("expected a plain song with a broken slide dir to be dropped, got %+v", catalog)
 	}
 }
+
+func TestFeatureItemIndex(t *testing.T) {
+	f := &Feature{
+		FeatureItems: []FeatureItem{{}, {}},
+	}
+	i := f.GetFeatureItemIndex()
+	if i != 0 {
+		t.Fatal("expected index of 0")
+	}
+	f.IncrementFeatureItemIndex()
+	i = f.GetFeatureItemIndex()
+	if i != 1 {
+		t.Fatal("expected index of 1, got ", i)
+	}
+}
