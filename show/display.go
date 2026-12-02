@@ -67,19 +67,6 @@ func (s *Slideshow) cycle(ctx context.Context, feature data.Feature) {
 		}
 		categoryFeatures = append(categoryFeatures, feature)
 	}
-	categoryFrequencyMap := make(map[string]int) // category name: frequency for this feature, falling back to category feature
-	for _, categoryConfig := range categoryFeatures {
-		if categoryConfig.Frequency == 0 {
-			continue
-		}
-		categoryFrequencyMap[categoryConfig.Category] = categoryConfig.Frequency
-	}
-	for _, categoryConfig := range feature.CategoryConfigs {
-		if categoryConfig.Frequency == 0 {
-			continue
-		}
-		categoryFrequencyMap[categoryConfig.Category] = categoryConfig.Frequency
-	}
 
 	for {
 		data := feature.FeatureItems[i]
@@ -88,10 +75,7 @@ func (s *Slideshow) cycle(ctx context.Context, feature data.Feature) {
 		}
 		for j, category := range categoryFeatures {
 			categoryIteration := categoryFeatures[j]
-			categoryFrequency, ok := categoryFrequencyMap[category.Category]
-			if !ok || categoryFrequency < 1 {
-				continue
-			}
+			categoryFrequency := s.data.GetCategoryFrequencyForFeature(feature.ID, category.Category)
 			index := categoryIteration.GetFeatureItemIndex()
 			if categoryFrequency > 0 && i%categoryFrequency == categoryFrequency-1 && len(categoryIteration.FeatureItems) > index {
 				if !s.displayData(ctx, categoryIteration.FeatureItems[index]) {
