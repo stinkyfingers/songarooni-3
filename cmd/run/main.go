@@ -61,7 +61,7 @@ func main() {
 	log.Printf("running show server on port %d\n", cfg.ShowPort)
 
 	// controller
-	controller := state.NewController(featureData, showRunner)
+	controller := state.NewController(featureData, showRunner, cfg)
 
 	// control panel
 	controlPanelServer := control_panel.NewControlPanelServer(cfg.ControlPanelPort, cfg.MediaDir)

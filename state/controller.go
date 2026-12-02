@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sync"
 
+	"songarooni/config"
 	"songarooni/data"
 	"songarooni/show"
 )
@@ -19,9 +20,10 @@ type Controller struct {
 	lastErr  string
 
 	display show.Display
+	Config  config.Config
 }
 
-func NewController(features []data.Feature, display show.Display) *Controller {
+func NewController(features []data.Feature, display show.Display, cfg config.Config) *Controller {
 	byID := make(map[int]*data.Feature)
 	for _, feature := range features {
 		byID[feature.ID] = &feature
@@ -31,6 +33,7 @@ func NewController(features []data.Feature, display show.Display) *Controller {
 		features: features,
 		byID:     byID,
 		display:  display,
+		Config:   cfg,
 	}
 }
 

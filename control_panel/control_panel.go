@@ -122,7 +122,7 @@ func (s *ControlPanelServer) apiHandler(controller *state.Controller) http.Handl
 	})
 
 	mux.HandleFunc("POST /api/candid/upload", func(w http.ResponseWriter, r *http.Request) {
-		handleCandidUpload(w, r, s.mediaDir)
+		handleCandidUpload(w, r, s.mediaDir, controller)
 	})
 
 	return mux
@@ -150,7 +150,7 @@ var candidContentTypes = map[string]string{
 // slideDir/candid/ — Slideshow.Show already picks up anything there fresh
 // on its next call (see internal/slideshow's Resolve), so nothing here
 // needs to notify the display explicitly.
-func handleCandidUpload(w http.ResponseWriter, r *http.Request, slideDir string) {
+func handleCandidUpload(w http.ResponseWriter, r *http.Request, slideDir string, controller *state.Controller) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxCandidUploadBytes)
 	if err := r.ParseMultipartForm(10 << 20); err != nil {
 		writeError(w, http.StatusBadRequest, err)
@@ -178,11 +178,23 @@ func handleCandidUpload(w http.ResponseWriter, r *http.Request, slideDir string)
 		saved++
 	}
 
-	status := http.StatusOK
 	if saved == 0 {
-		status = http.StatusBadRequest
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"saved": saved, "errors": failures})
+		return
 	}
-	writeJSON(w, status, map[string]any{"saved": saved, "errors": failures})
+
+	features := controller.Data()
+	for i, feature := range features {
+		if feature.Category == "candid" {
+			err := features[i].GetFeatureItems(controller.Config.MediaDir, controller.Config.SlideIntervalSeconds)
+			if err != nil {
+				writeError(w, http.StatusInternalServerError, err)
+				return
+			}
+		}
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{"saved": saved, "errors": nil})
 }
 
 // saveCandidUpload writes one uploaded file into dir under a

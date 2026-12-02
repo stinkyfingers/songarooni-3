@@ -26,9 +26,9 @@ const maxRevealWait = 10 * time.Second
 // Show implements state.Display: it resolves id's slide deck and starts
 // cycling it, pushing each slide's URL to every connected SSE client.
 func (s *Slideshow) Show(id int) {
-	deck, err := s.Resolve(id)
-	if err != nil {
-		log.Printf("display: error resolving slides for song id %d: %v", id, err)
+	feature, ok := s.dataMap[id]
+	if !ok {
+		log.Printf("display: error resolving slides for song id %d", id)
 		return
 	}
 
@@ -40,10 +40,10 @@ func (s *Slideshow) Show(id int) {
 	s.cancelShow = cancel
 	s.showMu.Unlock()
 
-	go s.cycle(ctx, deck)
+	go s.cycle(ctx, feature)
 	go func() {
 		select {
-		case s.featureChan <- deck:
+		case s.featureChan <- feature:
 		case <-ctx.Done():
 			return
 		}
@@ -123,36 +123,4 @@ func (s *Slideshow) displayData(ctx context.Context, featureItem data.FeatureIte
 	}
 
 	return true
-}
-
-// Resolve picks id's slide deck. An id not in songMap isn't treated as a
-// hard error — it resolves to a single empty-path marker instead, so Show
-// still pushes something and starts cycling rather than silently freezing
-// the display on whatever was showing before. The browser's onerror
-// handler on that one bad path still fires and advances past it (see
-// app.js's showSlide), so this just degrades to looking like a single
-// broken slide rather than the kiosk going unresponsive with no visible
-// sign anything's wrong.
-func (s *Slideshow) Resolve(id int) (data.Feature, error) {
-	featureDir, ok := s.dataMap[id]
-	if !ok {
-		log.Println("slides: sodatang id", id, "not found in map")
-		return data.Feature{FeatureItems: []data.FeatureItem{{Path: ""}}}, nil
-	}
-	err := featureDir.GetFeatureItems(s.parentDir, s.defaultLength)
-	if err != nil {
-		return data.Feature{}, err
-	}
-	return featureDir, nil
-}
-
-// resolveOptional is Resolve, but for a category that's allowed to be
-// legitimately empty — Commercials, Logo, and (once wired in) Candid.
-func (s *Slideshow) resolveOptional(id int) []data.FeatureItem {
-	featureItem, err := s.Resolve(id)
-	if err != nil {
-		log.Printf("display: %v (treating as empty)", err)
-		return nil
-	}
-	return featureItem.FeatureItems
 }
