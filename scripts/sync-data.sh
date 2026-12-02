@@ -9,14 +9,14 @@
 # Usage:
 #   scripts/sync-images.sh                            # pull, all defaults below
 #   HOST=admin@songarooni.local scripts/sync-images.sh
-#   LOCAL_DIR=generated_band_photos REMOTE_DIR=/media/admin/GIGASTONE/songarooni_images scripts/sync-images.sh
+#   LOCAL_DIR=generated_band_photos REMOTE_DIR=/mnt/gigastone/songarooni_images scripts/sync-images.sh
 #   PUSH=1 scripts/sync-images.sh                      # push local -> remote instead
 #   DELETE=1 scripts/sync-images.sh                    # also remove files on the destination that are gone from the source
 set -e
 cd "$(dirname "$0")/.."
 
 HOST="${HOST:-admin@songarooni.local}"
-LOCAL_DIR="${LOCAL_DIR:-generated_band_photos}"
+LOCAL_DIR="${LOCAL_DIR:-data_directory}"
 
 # Defaults to whatever config.prod.yaml's slide_dir is currently set to
 # (the Pi's real, machine-specific USB path) — same sed-parsing approach
@@ -26,12 +26,12 @@ LOCAL_DIR="${LOCAL_DIR:-generated_band_photos}"
 # if it's missing — the `|| true` keeps a missing/unreadable file from
 # tripping set -e above.
 REMOTE_DIR="${REMOTE_DIR:-$(sed -nE 's/^[[:space:]]*slide_dir:[[:space:]]*"?([^"]+)"?.*/\1/p' config.prod.yaml 2>/dev/null || true)}"
-REMOTE_DIR="${REMOTE_DIR:-/media/admin/GIGASTONE/songarooni_images}"
+REMOTE_DIR="${REMOTE_DIR:-/mnt/gigastone/songarooni_images}"
 
 # --delete is opt-in, not the default: this mirrors a remote directory of
 # real show photos, and silently deleting local-only files on a routine
 # sync is a worse failure mode than an occasionally-stale local copy.
-RSYNC_FLAGS="-av"
+RSYNC_FLAGS="-av --exclude='.*'"
 [ -n "$DELETE" ] && RSYNC_FLAGS="$RSYNC_FLAGS --delete"
 
 mkdir -p "$LOCAL_DIR"
