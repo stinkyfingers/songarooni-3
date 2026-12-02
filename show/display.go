@@ -59,30 +59,24 @@ func (s *Slideshow) cycle(ctx context.Context, feature data.Feature) {
 		i = (i + 1) % len(feature.FeatureItems)
 	}
 
-	var categoryFeatures []*data.Feature
-	for i := range s.data {
-		feature := &s.data[i]
-		if feature.Category == "" {
-			continue
-		}
-		categoryFeatures = append(categoryFeatures, feature)
-	}
-
 	for {
 		data := feature.FeatureItems[i]
 		if !s.displayData(ctx, data) {
 			return // ctx was canceled (or the path was unjoinable) — stop the goroutine, same as the old inline return did
 		}
-		for j, category := range categoryFeatures {
-			categoryIteration := categoryFeatures[j]
+		for j, category := range s.data {
+			if category.Category == "" {
+				continue
+			}
+
 			categoryFrequency := s.data.GetCategoryFrequencyForFeature(feature.ID, category.Category)
-			index := categoryIteration.GetFeatureItemIndex()
-			if categoryFrequency > 0 && i%categoryFrequency == categoryFrequency-1 && len(categoryIteration.FeatureItems) > index {
-				if !s.displayData(ctx, categoryIteration.FeatureItems[index]) {
+			index := category.GetFeatureItemIndex()
+			if categoryFrequency > 0 && i%categoryFrequency == categoryFrequency-1 && len(category.FeatureItems) > index {
+				if !s.displayData(ctx, category.FeatureItems[index]) {
 					log.Println("error displaying category", category.Category)
 					continue
 				}
-				categoryIteration.IncrementFeatureItemIndex()
+				s.data[j].IncrementFeatureItemIndex()
 			}
 		}
 
