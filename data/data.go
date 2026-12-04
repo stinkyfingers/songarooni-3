@@ -160,7 +160,7 @@ func (f *Feature) GetFeatureItems(defaultLength time.Duration) error {
 				}
 			}
 			featureItems = append(featureItems, FeatureItem{
-				Path:   filepath.Join(f.Path, e.Name()), // relative to slideDir, not absolute
+				Path:   filepath.Join(f.Dir, e.Name()), // relative to slideDir, not absolute
 				Length: length,
 			})
 		}

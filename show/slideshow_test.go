@@ -1,7 +1,6 @@
 package show
 
 import (
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -17,9 +16,8 @@ func TestHandleImagesServesFromParentDir(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(parentDir, "song-one", "1.png"), []byte("fake"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	fmt.Println("A", "/images"+parentDir+"/song-one/1.png", filepath.Join(parentDir, "song-one", "1.png"))
 	s := New(0, parentDir, nil, 0, 8080)
-	req := httptest.NewRequest("GET", "/images"+parentDir+"/song-one/1.png", nil)
+	req := httptest.NewRequest("GET", "/images/song-one/1.png", nil)
 	w := httptest.NewRecorder()
 	s.handleImages(w, req)
 

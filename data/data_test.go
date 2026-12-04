@@ -31,7 +31,7 @@ func TestGetFeatureItemsSkipsAppleDoubleSidecarFiles(t *testing.T) {
 	if err != nil {
 		t.Fatalf("validateDataDir: %v", err)
 	}
-	if len(s.FeatureItems) != 1 || s.FeatureItems[0].Path != filepath.Join(dir+"/song-one", "1.jpg") {
+	if len(s.FeatureItems) != 1 || s.FeatureItems[0].Path != filepath.Join("song-one", "1.jpg") {
 		t.Fatalf("expected only the real image, got %+v", s.FeatureItems)
 	}
 }
