@@ -21,6 +21,7 @@ const el = {
   logoBtn: document.getElementById('logo-btn'),
   defaultBtn: document.getElementById('default-btn'),
   candidBtn: document.getElementById('candid-btn'),
+  stopBtn: document.getElementById('stop-btn'),
   candidInput: document.getElementById('candid-input'),
   menuBtn: document.getElementById('menu-btn'),
   menuModal: document.getElementById('menu-modal'),
@@ -230,6 +231,14 @@ el.menuBtn.addEventListener('click', () => el.menuModal.showModal());
 el.menuCloseBtn.addEventListener('click', () => el.menuModal.close());
 
 el.candidBtn.addEventListener('click', () => el.candidInput.click());
+
+el.stopBtn.addEventListener('click', async() => {
+  try {
+    await api("DELETE", "/api/shutdown", null)
+  } catch (err) {
+    showError(err.message)
+  }
+})
 
 el.candidInput.addEventListener('change', async () => {
   const files = Array.from(el.candidInput.files || []);

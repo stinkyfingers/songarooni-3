@@ -26,8 +26,8 @@ func TestGetFeatureItemsSkipsAppleDoubleSidecarFiles(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "song-one", "1.jpg"), "real image bytes")
 	writeFile(t, filepath.Join(dir, "song-one", "._1.jpg"), "AppleDouble metadata, not an image")
 
-	s := &Feature{Path: "song-one"}
-	err := s.GetFeatureItems(dir, 0)
+	s := &Feature{Path: "song-one", Dir: dir}
+	err := s.GetFeatureItems(0)
 	if err != nil {
 		t.Fatalf("validateDataDir: %v", err)
 	}
@@ -41,8 +41,8 @@ func TestGetFeatureItemsErrorsWhenOnlyDotfilesPresent(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "song-one", ".DS_Store"), "")
 	writeFile(t, filepath.Join(dir, "song-one", "._1.jpg"), "")
 
-	s := &Feature{Path: "song-one"}
-	if err := s.GetFeatureItems(dir, 0); err == nil {
+	s := &Feature{Path: "song-one", Dir: dir}
+	if err := s.GetFeatureItems(0); err == nil {
 		t.Fatal("expected an error when every entry is a dotfile")
 	}
 }
@@ -54,8 +54,8 @@ func TestGetFeatureItemsErrorsWhenOnlyDotfilesPresent(t *testing.T) {
 // Show launch cycle() with a zero-length deck and panic on deck[0].
 func TestGetFeatureItemsErrorsWhenDirectoryMissing(t *testing.T) {
 	dir := t.TempDir()
-	s := &Feature{Path: "does-not-exist"}
-	if err := s.GetFeatureItems(dir, 0); err == nil {
+	s := &Feature{Path: "does-not-exist", Dir: dir}
+	if err := s.GetFeatureItems(0); err == nil {
 		t.Fatal("expected an error for a missing slide directory")
 	}
 }
@@ -70,8 +70,8 @@ func TestGetFeatureItemsErrorsWhenDirectoryEmpty(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dir, "empty-song"), 0755); err != nil {
 		t.Fatal(err)
 	}
-	s := &Feature{Path: "empty-song"}
-	if err := s.GetFeatureItems(dir, 0); err == nil {
+	s := &Feature{Path: "empty-song", Dir: dir}
+	if err := s.GetFeatureItems(0); err == nil {
 		t.Fatal("expected an error for a directory with no supported files")
 	}
 }

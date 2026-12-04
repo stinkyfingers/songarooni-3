@@ -124,6 +124,8 @@ func (s *Slideshow) sseFeatureItemHandler(w http.ResponseWriter, r *http.Request
 			flusher.Flush()
 		case <-r.Context().Done():
 			return
+		case <-s.ctx.Done():
+			return
 		}
 	}
 }
@@ -150,6 +152,8 @@ func (s *Slideshow) sseFeatureHandler(w http.ResponseWriter, r *http.Request) {
 			w.Write([]byte("event: data\ndata:" + string(j) + "\n\n"))
 			flusher.Flush()
 		case <-r.Context().Done():
+			return
+		case <-s.ctx.Done():
 			return
 		}
 	}

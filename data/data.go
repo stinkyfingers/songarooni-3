@@ -119,7 +119,7 @@ func (d *Data) PurgeCategory(dataDir, dir string) error {
 		return err
 	}
 	for _, entry := range entries {
-		err = os.Remove(entry.Name())
+		err = os.Remove(filepath.Join(path, entry.Name()))
 		if err != nil {
 			return err
 		}

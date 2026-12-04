@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"songarooni/config"
 	"songarooni/control_panel"
@@ -27,6 +28,14 @@ func main() {
 	defer cancel()
 
 	flag.Parse()
+
+	// shutdown watcher
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
+	shutdown := func() {
+		stop <- syscall.SIGTERM
+		cancel()
+	}
 
 	// config
 	cfg, err := config.Load(*configPath)
@@ -61,7 +70,7 @@ func main() {
 	log.Printf("running show server on port %d\n", cfg.ShowPort)
 
 	// controller
-	controller := state.NewController(featureData, showRunner, cfg)
+	controller := state.NewController(featureData, showRunner, cfg, shutdown)
 
 	// control panel
 	controlPanelServer := control_panel.NewControlPanelServer(cfg.ControlPanelPort, cfg.MediaDir)
@@ -85,20 +94,21 @@ func main() {
 	defer pedalShutdown()
 
 	// shutdown
-	stop := make(chan os.Signal, 1)
-	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
 	<-stop
 
 	log.Println("shutting down")
-	err = controlPanelShutdown(ctx)
+
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer shutdownCancel()
+
+	err = controlPanelShutdown(shutdownCtx)
 	if err != nil {
 		log.Fatal("error shutting down control panel server", err)
 	}
-	err = showShutdown(ctx)
+	err = showShutdown(shutdownCtx)
 	if err != nil {
 		log.Fatal("error shutting down show server")
 	}
 
 	log.Println("shut down complete")
-	cancel()
 }

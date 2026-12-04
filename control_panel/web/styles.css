@@ -122,6 +122,10 @@ h1 {
   max-width: 50px;
 }
 
+#stop-hr {
+  margin-top: 3em;
+}
+
 dialog#menu-modal {
   background: #1c1c1c;
   color: #eee;

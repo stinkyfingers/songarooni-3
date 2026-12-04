@@ -125,6 +125,10 @@ func (s *ControlPanelServer) apiHandler(controller *state.Controller) http.Handl
 		handleCandidUpload(w, r, s.mediaDir, controller)
 	})
 
+	mux.HandleFunc("DELETE /api/shutdown", func(w http.ResponseWriter, r *http.Request) {
+		controller.ShutDown()
+	})
+
 	return mux
 }
 

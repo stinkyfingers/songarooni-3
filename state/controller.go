@@ -19,11 +19,12 @@ type Controller struct {
 	playing  *data.Feature
 	lastErr  string
 
-	display show.Display
-	Config  config.Config
+	display  show.Display
+	Config   config.Config
+	shutdown func()
 }
 
-func NewController(features []data.Feature, display show.Display, cfg config.Config) *Controller {
+func NewController(features []data.Feature, display show.Display, cfg config.Config, shutdown func()) *Controller {
 	byID := make(map[int]*data.Feature)
 	for _, feature := range features {
 		byID[feature.ID] = &feature
@@ -34,6 +35,7 @@ func NewController(features []data.Feature, display show.Display, cfg config.Con
 		byID:     byID,
 		display:  display,
 		Config:   cfg,
+		shutdown: shutdown,
 	}
 }
 
@@ -146,4 +148,8 @@ func (c *Controller) GetState() State {
 		s.Running = true
 	}
 	return s
+}
+
+func (c *Controller) ShutDown() {
+	c.shutdown()
 }
