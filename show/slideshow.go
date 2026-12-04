@@ -156,7 +156,7 @@ func (s *Slideshow) sseFeatureHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Slideshow) handleImages(w http.ResponseWriter, r *http.Request) {
-	http.StripPrefix("/images/", http.FileServer(http.Dir(s.parentDir))).ServeHTTP(w, r)
+	http.StripPrefix("/images/", http.FileServer(http.Dir(""))).ServeHTTP(w, r)
 }
 
 func (s *Slideshow) handleBkgd(w http.ResponseWriter, r *http.Request) {

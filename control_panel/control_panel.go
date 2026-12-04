@@ -186,7 +186,7 @@ func handleCandidUpload(w http.ResponseWriter, r *http.Request, slideDir string,
 	features := controller.Data()
 	for i, feature := range features {
 		if feature.Category == "candid" {
-			err := features[i].GetFeatureItems(controller.Config.MediaDir, controller.Config.SlideIntervalSeconds)
+			err := features[i].GetFeatureItems(controller.Config.SlideIntervalSeconds)
 			if err != nil {
 				writeError(w, http.StatusInternalServerError, err)
 				return

@@ -18,6 +18,7 @@ type Feature struct {
 	ID              int              `json:"id"`
 	Title           string           `json:"title"`
 	Category        string           `json:"category,omitempty"`
+	Dir             string           `json:"dir"`
 	Path            string           `json:"path"`
 	Tempo           int              `json:"tempo"`
 	Artist          string           `json:"artist,omitempty"`
@@ -65,7 +66,8 @@ func LoadJSON(filename, dataDir string, defaultLength time.Duration) (Data, erro
 	var filteredFeatures []Feature
 
 	for _, feature := range data {
-		if err := feature.GetFeatureItems(dataDir, defaultLength); err != nil {
+		feature.Path = filepath.Join(dataDir, feature.Dir)
+		if err := feature.GetFeatureItems(defaultLength); err != nil {
 			// A row carrying one of the structural categories (default,
 			// logo, commercials, candid) must stay in the catalog
 			if feature.Category != "" {
@@ -107,39 +109,37 @@ func (d *Data) GetCategoryFrequencyForFeature(featureID int, category string) in
 	return categoryFrequency
 }
 
-func (d *Data) PurgeCategory(dataDir, category string) error {
-	for _, feature := range *d {
-		if feature.Category != category {
-			continue
+func (d *Data) PurgeCategory(dataDir, dir string) error {
+	path := filepath.Join(dataDir, dir)
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
 		}
-		dir := filepath.Join(dataDir, feature.Path)
-		entries, err := os.ReadDir(dir)
-		if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	for _, entry := range entries {
+		err = os.Remove(entry.Name())
+		if err != nil {
 			return err
 		}
-		for _, entry := range entries {
-			err = os.Remove(filepath.Join(dir, entry.Name()))
-			if err != nil && !os.IsNotExist(err) {
-				return err
-			}
-		}
 	}
+
 	return nil
 }
 
-func (f *Feature) GetFeatureItems(dataDir string, defaultLength time.Duration) error {
-	dir := filepath.Join(dataDir, f.Path)
-	info, err := os.Stat(dir)
+func (f *Feature) GetFeatureItems(defaultLength time.Duration) error {
+	info, err := os.Stat(f.Path)
 	if err != nil {
-		return fmt.Errorf("slide directory not found: %s", dir)
+		return fmt.Errorf("slide directory not found: %s", f.Path)
 	}
 	if !info.IsDir() {
-		return fmt.Errorf("not a directory: %s", dir)
+		return fmt.Errorf("not a directory: %s", f.Path)
 	}
 
-	entries, err := os.ReadDir(dir)
+	entries, err := os.ReadDir(f.Path)
 	if err != nil {
-		return fmt.Errorf("reading slide directory %s: %w", dir, err)
+		return fmt.Errorf("reading slide directory %s: %w", f.Path, err)
 	}
 
 	var featureItems []FeatureItem
@@ -154,7 +154,7 @@ func (f *Feature) GetFeatureItems(dataDir string, defaultLength time.Duration) e
 		if typ, ok := supportedImageExts[strings.ToLower(filepath.Ext(e.Name()))]; ok {
 			length := defaultLength
 			if typ == "video" {
-				length, err = MP4Duration(filepath.Join(dir, e.Name()))
+				length, err = MP4Duration(filepath.Join(f.Path, e.Name()))
 				if err != nil {
 					log.Println("slide validation: error reading video duration for", e.Name(), ":", err)
 				}
@@ -166,7 +166,7 @@ func (f *Feature) GetFeatureItems(dataDir string, defaultLength time.Duration) e
 		}
 	}
 	if len(featureItems) == 0 {
-		return fmt.Errorf("no supported image files (.png, .jpg, .jpeg, .gif) in %s", dir)
+		return fmt.Errorf("no supported image files (.png, .jpg, .jpeg, .gif) in %s", f.Path)
 	}
 	for i := len(featureItems) - 1; i > 0; i-- {
 		j := rand.Intn(i + 1)

@@ -54,6 +54,9 @@ func (s *Slideshow) Show(id int) {
 // screen for its own dwell duration (see dwell) before moving to the next,
 // until ctx is done.
 func (s *Slideshow) cycle(ctx context.Context, feature data.Feature) {
+	if len(feature.FeatureItems) == 0 {
+		return
+	}
 	i := 0
 	advanceIndex := func() {
 		i = (i + 1) % len(feature.FeatureItems)
