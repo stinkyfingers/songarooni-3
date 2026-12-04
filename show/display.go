@@ -23,8 +23,9 @@ const crossfadePadding = 1 * time.Second
 // POST /advance before giving up and moving on anyway.
 const maxRevealWait = 10 * time.Second
 
-// Show implements state.Display: it resolves id's slide deck and starts
-// cycling it, pushing each slide's URL to every connected SSE client.
+// Show implements state.Display: it looks up id's already-resolved slide
+// deck (see LoadJSON/GetFeatureItems) and starts cycling it, pushing each
+// slide's URL to every connected SSE client.
 func (s *Slideshow) Show(id int) {
 	feature, ok := s.dataMap[id]
 	if !ok {

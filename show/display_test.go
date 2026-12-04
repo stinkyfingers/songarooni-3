@@ -15,15 +15,12 @@ func recvOrTimeout(t *testing.T, ch <-chan string) string {
 	case got := <-ch:
 		return got
 	case <-time.After(time.Second):
-		t.Fatal("timed out waiting for a push on stateChan")
+		t.Fatal("timed out waiting for a push on featureItemChan")
 		return ""
 	}
 }
 
-// writeSlideFile creates a real file under parentDir/subdir/name — Show now
-// resolves a song's deck via a live songs.ValidateSlideDir walk (keyed off
-// the song's Slides field and the Slideshow's parentDir), not a
-// precomputed Data slice, so these tests need actual files on disk.
+// writeSlideFile creates a real file under parentDir/subdir/name.
 func writeSlideFile(t *testing.T, parentDir, subdir, name string) {
 	t.Helper()
 	dir := filepath.Join(parentDir, subdir)
@@ -35,20 +32,36 @@ func writeSlideFile(t *testing.T, parentDir, subdir, name string) {
 	}
 }
 
+// resolveFixtures mimics LoadJSON's own resolve step (feature.Path =
+// join(parentDir, feature.Dir), then GetFeatureItems) — Show no longer
+// touches disk itself, so these tests must resolve their fixtures the same
+// way LoadJSON would before handing the deck to Slideshow. A fixture whose
+// directory doesn't exist (commercials/logo/candid left deliberately
+// uncreated) is kept with empty FeatureItems rather than failing the
+// test — that's the legitimately-empty-category case cycle() itself skips.
+func resolveFixtures(t *testing.T, parentDir string, features data.Data, defaultLength time.Duration) data.Data {
+	t.Helper()
+	for i := range features {
+		features[i].Path = filepath.Join(parentDir, features[i].Dir)
+		_ = features[i].GetFeatureItems(defaultLength)
+	}
+	return features
+}
+
 func TestShowPushesFirstSlideImmediately(t *testing.T) {
 	parentDir := t.TempDir()
-	// A single file, deliberately — ValidateSlideDir shuffles the deck,
-	// so a multi-file fixture can't assert on which one comes first.
+	// A single file, deliberately — GetFeatureItems shuffles the deck, so
+	// a multi-file fixture can't assert on which one comes first.
 	writeSlideFile(t, parentDir, "song-one", "a.png")
 
-	featureData := data.Data{
-		{ID: 1, Path: "song-one"},
-	}
+	featureData := resolveFixtures(t, parentDir, data.Data{
+		{ID: 1, Dir: "song-one"},
+	}, time.Duration(1000)*time.Millisecond)
 	s := New(0, parentDir, featureData, time.Duration(1000)*time.Millisecond, 8080)
 
 	s.Show(1)
 
-	want := "/images/" + filepath.Join("song-one", "a.png")
+	want := "/images" + parentDir + filepath.Join("/song-one", "a.png")
 	if got := recvOrTimeout(t, s.featureItemChan); got != want {
 		t.Fatalf("expected %q, got %q", want, got)
 	}
@@ -62,45 +75,45 @@ func TestShowCancelsPreviousCycle(t *testing.T) {
 	writeSlideFile(t, parentDir, "song-one", "a.png")
 	writeSlideFile(t, parentDir, "song-two", "x.png")
 
-	featureData := data.Data{
-		{ID: 1, Path: "song-one"},
-		{ID: 2, Path: "song-two"},
-	}
+	featureData := resolveFixtures(t, parentDir, data.Data{
+		{ID: 1, Dir: "song-one"},
+		{ID: 2, Dir: "song-two"},
+	}, time.Duration(1000)*time.Millisecond)
 	s := New(0, parentDir, featureData, time.Duration(1000)*time.Millisecond, 8080)
 
 	s.Show(1)
 	recvOrTimeout(t, s.featureItemChan) // consume song 1's first push
 
 	s.Show(2)
-	want := "/images/" + filepath.Join("song-two", "x.png")
+	want := "/images" + parentDir + filepath.Join("/song-two", "x.png")
 	if got := recvOrTimeout(t, s.featureItemChan); got != want {
 		t.Fatalf("expected the new deck's slide %q, got %q", want, got)
 	}
 }
 
-// An id not in songMap resolves to Resolve's empty-path marker — confirm
-// that still pushes something sane (no error, no panic) rather than
-// silently going quiet.
+// An id not in dataMap must no-op safely — no push, no panic — rather
+// than cycling a zero-length deck.
 func TestShowHandlesUnknownID(t *testing.T) {
 	s := New(0, "", data.Data{}, 0, 8080)
 
-	s.Show(999)
+	s.Show(999) // must not panic
 
-	if got := recvOrTimeout(t, s.featureItemChan); got != "/images" {
-		t.Fatalf("expected /images (the empty-path marker joined in), got %q", got)
+	select {
+	case got := <-s.featureItemChan:
+		t.Fatalf("expected no push for an unknown id, got %q", got)
+	case <-time.After(200 * time.Millisecond):
 	}
 }
 
 // A missing main-deck directory must fail safely — no push, and
-// critically, no panic. ValidateSlideDir once swallowed this as an empty
-// slice with a nil error, which let Show launch cycle() with a
-// zero-length deck and panic on deck[0]; this guards against that
-// regression recurring.
+// critically, no panic. cycle() guards against this explicitly since a
+// zero-length deck would otherwise panic on deck[0].
 func TestShowDoesNotPanicOrCycleWhenMainDeckMissing(t *testing.T) {
-	featureData := data.Data{
-		{ID: 1, Path: "song-one"},
-	}
-	s := New(0, t.TempDir(), featureData, time.Second, 8080)
+	parentDir := t.TempDir()
+	featureData := resolveFixtures(t, parentDir, data.Data{
+		{ID: 1, Dir: "song-one"}, // deliberately never created on disk
+	}, time.Second)
+	s := New(0, parentDir, featureData, time.Second, 8080)
 
 	s.Show(1) // must not panic
 
@@ -117,17 +130,17 @@ func TestShowStillDisplaysMainDeckWhenCommercialsAndLogoAreEmpty(t *testing.T) {
 	parentDir := t.TempDir()
 	writeSlideFile(t, parentDir, "song-one", "a.png")
 
-	featureData := data.Data{
-		{ID: 1, Path: "song-one"},
-		{ID: 100, Path: "commercials-dir-never-created"},
-		{ID: 200, Path: "logo-dir-never-created"},
-		{ID: 300, Path: "candid-dir-never-created"},
-	}
+	featureData := resolveFixtures(t, parentDir, data.Data{
+		{ID: 1, Dir: "song-one"},
+		{ID: 100, Dir: "commercials-dir-never-created", Category: "commercials"},
+		{ID: 200, Dir: "logo-dir-never-created", Category: "logo"},
+		{ID: 300, Dir: "candid-dir-never-created", Category: "candid"},
+	}, time.Second)
 	s := New(0, parentDir, featureData, time.Second, 8080)
 
 	s.Show(1)
 
-	want := "/images/" + filepath.Join("song-one", "a.png")
+	want := "/images" + parentDir + filepath.Join("/song-one", "a.png")
 	if got := recvOrTimeout(t, s.featureItemChan); got != want {
 		t.Fatalf("expected the main deck's slide despite empty commercials/logo/candid, got %q", got)
 	}
@@ -140,19 +153,19 @@ func TestShowInterleavesCandid(t *testing.T) {
 	writeSlideFile(t, parentDir, "song-one", "a.png")
 	writeSlideFile(t, parentDir, "candid", "c1.jpg")
 
-	featureData := data.Data{
-		{ID: 1, Path: "song-one"},
-		{ID: 2, Path: "candid", Category: "candid"},
-		{ID: 100, Path: "commercials-dir-never-created"},
-		{ID: 200, Path: "logo-dir-never-created"},
-		{ID: 300, Path: "candid-dir-never-created"},
-	}
+	featureData := resolveFixtures(t, parentDir, data.Data{
+		{ID: 1, Dir: "song-one"},
+		{ID: 2, Dir: "candid", Category: "candid"},
+		{ID: 100, Dir: "commercials-dir-never-created", Category: "commercials"},
+		{ID: 200, Dir: "logo-dir-never-created", Category: "logo"},
+		{ID: 300, Dir: "candid-dir-never-created", Category: "candid"},
+	}, 0)
 
 	s := New(0, parentDir, featureData, 0, 8080)
 
 	s.Show(1)
 
-	wantMain := "/images/" + filepath.Join("song-one", "a.png")
+	wantMain := "/images" + parentDir + filepath.Join("/song-one", "a.png")
 	if got := recvOrTimeout(t, s.featureItemChan); got != wantMain {
 		t.Fatalf("expected the main deck's slide first, got %q", got)
 	}
@@ -163,7 +176,7 @@ func TestShowInterleavesCandid(t *testing.T) {
 	// default 1s recvOrTimeout allows.
 	select {
 	case got := <-s.featureItemChan:
-		wantCandid := "/images/" + filepath.Join("candid", "c1.jpg")
+		wantCandid := "/images" + parentDir + filepath.Join("/candid", "c1.jpg")
 		if got != wantCandid {
 			t.Fatalf("expected the interleaved candid slide %q, got %q", wantCandid, got)
 		}
@@ -177,19 +190,19 @@ func TestShowInterleavesCandid(t *testing.T) {
 // before the modulo, not rely on len(...) > 0 alone to skip it.
 func TestShowDoesNotPanicWhenFrequenciesAreZero(t *testing.T) {
 	parentDir := t.TempDir()
-	writeSlideFile(t, parentDir, "song-one", "a.png")
+	writeSlideFile(t, parentDir, "/song-one", "a.png")
 
-	featureData := data.Data{
-		{ID: 1, Path: "song-one"},
-		{ID: 100, Path: "commercials-dir-never-created"},
-		{ID: 200, Path: "logo-dir-never-created"},
-		{ID: 300, Path: "candid-dir-never-created"},
-	}
+	featureData := resolveFixtures(t, parentDir, data.Data{
+		{ID: 1, Dir: "song-one"},
+		{ID: 100, Dir: "commercials-dir-never-created", Category: "commercials"},
+		{ID: 200, Dir: "logo-dir-never-created", Category: "logo"},
+		{ID: 300, Dir: "candid-dir-never-created", Category: "candid"},
+	}, time.Millisecond)
 	s := New(0, parentDir, featureData, time.Millisecond, 8080)
 
 	s.Show(1) // must not panic on the first (or any) iteration
 
-	want := "/images/" + filepath.Join("song-one", "a.png")
+	want := "/images" + parentDir + filepath.Join("/song-one", "a.png")
 	if got := recvOrTimeout(t, s.featureItemChan); got != want {
 		t.Fatalf("expected the main deck's slide, got %q", got)
 	}

@@ -183,7 +183,7 @@ func handleCandidUpload(w http.ResponseWriter, r *http.Request, slideDir string,
 	}
 
 	if saved == 0 {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"saved": saved, "errors": failures})
+		writeJSON(w, http.StatusBadRequest, map[string]any{"saved": saved, "errors": failures})
 		return
 	}
 
@@ -198,7 +198,7 @@ func handleCandidUpload(w http.ResponseWriter, r *http.Request, slideDir string,
 		}
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{"saved": saved, "errors": nil})
+	writeJSON(w, http.StatusOK, map[string]any{"saved": saved, "errors": failures})
 }
 
 // saveCandidUpload writes one uploaded file into dir under a
