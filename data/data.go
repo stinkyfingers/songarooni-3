@@ -57,6 +57,11 @@ func LoadJSON(filename, dataDir string, defaultLength time.Duration) (Data, erro
 		return nil, err
 	}
 
+	err = data.PurgeCategory(dataDir, "candid")
+	if err != nil {
+		return nil, err
+	}
+
 	var filteredFeatures []Feature
 
 	for _, feature := range data {
@@ -100,6 +105,26 @@ func (d *Data) GetCategoryFrequencyForFeature(featureID int, category string) in
 		return featureCategoryFrequency
 	}
 	return categoryFrequency
+}
+
+func (d *Data) PurgeCategory(dataDir, category string) error {
+	for _, feature := range *d {
+		if feature.Category != category {
+			continue
+		}
+		dir := filepath.Join(dataDir, feature.Path)
+		entries, err := os.ReadDir(dir)
+		if err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		for _, entry := range entries {
+			err = os.Remove(filepath.Join(dir, entry.Name()))
+			if err != nil && !os.IsNotExist(err) {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func (f *Feature) GetFeatureItems(dataDir string, defaultLength time.Duration) error {
