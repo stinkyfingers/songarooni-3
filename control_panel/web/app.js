@@ -22,6 +22,9 @@ const el = {
   defaultBtn: document.getElementById('default-btn'),
   candidBtn: document.getElementById('candid-btn'),
   candidInput: document.getElementById('candid-input'),
+  menuBtn: document.getElementById('menu-btn'),
+  menuModal: document.getElementById('menu-modal'),
+  menuCloseBtn: document.getElementById('menu-close-btn'),
   error: document.getElementById('error'),
 };
 
@@ -223,6 +226,9 @@ function resizeToJPEG(file) {
   });
 }
 
+el.menuBtn.addEventListener('click', () => el.menuModal.showModal());
+el.menuCloseBtn.addEventListener('click', () => el.menuModal.close());
+
 el.candidBtn.addEventListener('click', () => el.candidInput.click());
 
 el.candidInput.addEventListener('change', async () => {
@@ -242,6 +248,7 @@ el.candidInput.addEventListener('change', async () => {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `upload failed (${res.status})`);
     showError(data.saved ? '' : 'No photos were saved');
+    if (data.saved) el.menuModal.close();
   } catch (err) {
     showError(err.message);
   }
