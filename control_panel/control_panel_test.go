@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"songarooni/config"
+	"songarooni/data"
 	"songarooni/state"
 )
 
@@ -28,8 +29,8 @@ func testHandler() http.Handler {
 }
 
 func testHandlerWithConfig(cfg config.Config) http.Handler {
-	// catalog := []data.Feature{{ID: 1, Title: "Song One", Path: "song-one"}}
-	controller := &state.Controller{}
+	featureData := &data.Data{Features: []data.Feature{{ID: 1, Title: "Song One", Dir: "song-one"}}}
+	controller := state.NewController(featureData, fakeDisplay{}, cfg, func() {})
 	s := NewControlPanelServer(0, cfg.MediaDir)
 	return s.apiHandler(controller)
 }

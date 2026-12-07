@@ -94,7 +94,7 @@ func TestLoadJSONKeepsStructuralCategoryRowsEvenWhenDirectoryMissing(t *testing.
 	if err != nil {
 		t.Fatalf("LoadJSON: %v", err)
 	}
-	if len(catalog) != 1 || (catalog)[0].Category != "candid" {
+	if len(catalog.Features) != 1 || (catalog.Features)[0].Category != "candid" {
 		t.Fatalf("expected the candid row kept despite its missing directory, got %+v", catalog)
 	}
 }
@@ -112,7 +112,7 @@ func TestLoadJSONDropsBrokenPlainSongWithoutIncludeEmptySongs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadJSON: %v", err)
 	}
-	if len(catalog) != 0 {
+	if len(catalog.Features) != 0 {
 		t.Fatalf("expected a plain song with a broken slide dir to be dropped, got %+v", catalog)
 	}
 }

@@ -37,6 +37,9 @@ func NewController(featureData *data.Data, display show.Display, cfg config.Conf
 func (c *Controller) Data() []data.Feature {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.featureData == nil {
+		return nil
+	}
 	return c.featureData.Features
 }
 

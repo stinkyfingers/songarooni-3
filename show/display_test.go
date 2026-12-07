@@ -39,13 +39,13 @@ func writeSlideFile(t *testing.T, parentDir, subdir, name string) {
 // directory doesn't exist (commercials/logo/candid left deliberately
 // uncreated) is kept with empty FeatureItems rather than failing the
 // test — that's the legitimately-empty-category case cycle() itself skips.
-func resolveFixtures(t *testing.T, parentDir string, features data.Data, defaultLength time.Duration) data.Data {
+func resolveFixtures(t *testing.T, parentDir string, featureData data.Data, defaultLength time.Duration) data.Data {
 	t.Helper()
-	for i := range features {
-		features[i].Path = filepath.Join(parentDir, features[i].Dir)
-		_ = features[i].GetFeatureItems(defaultLength)
+	for i := range featureData.Features {
+		featureData.Features[i].Path = filepath.Join(parentDir, featureData.Features[i].Dir)
+		_ = featureData.Features[i].GetFeatureItems(defaultLength)
 	}
-	return features
+	return featureData
 }
 
 func TestShowPushesFirstSlideImmediately(t *testing.T) {
@@ -55,9 +55,11 @@ func TestShowPushesFirstSlideImmediately(t *testing.T) {
 	writeSlideFile(t, parentDir, "song-one", "a.png")
 
 	featureData := resolveFixtures(t, parentDir, data.Data{
-		{ID: 1, Dir: "song-one"},
+		Features: []data.Feature{
+			{ID: 1, Dir: "song-one"},
+		},
 	}, time.Duration(1000)*time.Millisecond)
-	s := New(0, parentDir, featureData, time.Duration(1000)*time.Millisecond, 8080)
+	s := New(0, parentDir, &featureData, time.Duration(1000)*time.Millisecond, 8080)
 
 	s.Show(1)
 
@@ -76,10 +78,12 @@ func TestShowCancelsPreviousCycle(t *testing.T) {
 	writeSlideFile(t, parentDir, "song-two", "x.png")
 
 	featureData := resolveFixtures(t, parentDir, data.Data{
-		{ID: 1, Dir: "song-one"},
-		{ID: 2, Dir: "song-two"},
+		Features: []data.Feature{
+			{ID: 1, Dir: "song-one"},
+			{ID: 2, Dir: "song-two"},
+		},
 	}, time.Duration(1000)*time.Millisecond)
-	s := New(0, parentDir, featureData, time.Duration(1000)*time.Millisecond, 8080)
+	s := New(0, parentDir, &featureData, time.Duration(1000)*time.Millisecond, 8080)
 
 	s.Show(1)
 	recvOrTimeout(t, s.featureItemChan) // consume song 1's first push
@@ -94,7 +98,7 @@ func TestShowCancelsPreviousCycle(t *testing.T) {
 // An id not in dataMap must no-op safely — no push, no panic — rather
 // than cycling a zero-length deck.
 func TestShowHandlesUnknownID(t *testing.T) {
-	s := New(0, "", data.Data{}, 0, 8080)
+	s := New(0, "", &data.Data{}, 0, 8080)
 
 	s.Show(999) // must not panic
 
@@ -111,9 +115,11 @@ func TestShowHandlesUnknownID(t *testing.T) {
 func TestShowDoesNotPanicOrCycleWhenMainDeckMissing(t *testing.T) {
 	parentDir := t.TempDir()
 	featureData := resolveFixtures(t, parentDir, data.Data{
-		{ID: 1, Dir: "song-one"}, // deliberately never created on disk
+		Features: []data.Feature{
+			{ID: 1, Dir: "song-one"}, // deliberately never created on disk
+		},
 	}, time.Second)
-	s := New(0, parentDir, featureData, time.Second, 8080)
+	s := New(0, parentDir, &featureData, time.Second, 8080)
 
 	s.Show(1) // must not panic
 
@@ -131,12 +137,14 @@ func TestShowStillDisplaysMainDeckWhenCommercialsAndLogoAreEmpty(t *testing.T) {
 	writeSlideFile(t, parentDir, "song-one", "a.png")
 
 	featureData := resolveFixtures(t, parentDir, data.Data{
-		{ID: 1, Dir: "song-one"},
-		{ID: 100, Dir: "commercials-dir-never-created", Category: "commercials"},
-		{ID: 200, Dir: "logo-dir-never-created", Category: "logo"},
-		{ID: 300, Dir: "candid-dir-never-created", Category: "candid"},
+		Features: []data.Feature{
+			{ID: 1, Dir: "song-one"},
+			{ID: 100, Dir: "commercials-dir-never-created", Category: "commercials"},
+			{ID: 200, Dir: "logo-dir-never-created", Category: "logo"},
+			{ID: 300, Dir: "candid-dir-never-created", Category: "candid"},
+		},
 	}, time.Second)
-	s := New(0, parentDir, featureData, time.Second, 8080)
+	s := New(0, parentDir, &featureData, time.Second, 8080)
 
 	s.Show(1)
 
@@ -154,14 +162,16 @@ func TestShowInterleavesCandid(t *testing.T) {
 	writeSlideFile(t, parentDir, "candid", "c1.jpg")
 
 	featureData := resolveFixtures(t, parentDir, data.Data{
-		{ID: 1, Dir: "song-one"},
-		{ID: 2, Dir: "candid", Category: "candid"},
-		{ID: 100, Dir: "commercials-dir-never-created", Category: "commercials"},
-		{ID: 200, Dir: "logo-dir-never-created", Category: "logo"},
-		{ID: 300, Dir: "candid-dir-never-created", Category: "candid"},
+		Features: []data.Feature{
+			{ID: 1, Dir: "song-one"},
+			{ID: 2, Dir: "candid", Category: "candid"},
+			{ID: 100, Dir: "commercials-dir-never-created", Category: "commercials"},
+			{ID: 200, Dir: "logo-dir-never-created", Category: "logo"},
+			{ID: 300, Dir: "candid-dir-never-created", Category: "candid"},
+		},
 	}, 0)
 
-	s := New(0, parentDir, featureData, 0, 8080)
+	s := New(0, parentDir, &featureData, 0, 8080)
 
 	s.Show(1)
 
@@ -193,12 +203,14 @@ func TestShowDoesNotPanicWhenFrequenciesAreZero(t *testing.T) {
 	writeSlideFile(t, parentDir, "/song-one", "a.png")
 
 	featureData := resolveFixtures(t, parentDir, data.Data{
-		{ID: 1, Dir: "song-one"},
-		{ID: 100, Dir: "commercials-dir-never-created", Category: "commercials"},
-		{ID: 200, Dir: "logo-dir-never-created", Category: "logo"},
-		{ID: 300, Dir: "candid-dir-never-created", Category: "candid"},
+		Features: []data.Feature{
+			{ID: 1, Dir: "song-one"},
+			{ID: 100, Dir: "commercials-dir-never-created", Category: "commercials"},
+			{ID: 200, Dir: "logo-dir-never-created", Category: "logo"},
+			{ID: 300, Dir: "candid-dir-never-created", Category: "candid"},
+		},
 	}, time.Millisecond)
-	s := New(0, parentDir, featureData, time.Millisecond, 8080)
+	s := New(0, parentDir, &featureData, time.Millisecond, 8080)
 
 	s.Show(1) // must not panic on the first (or any) iteration
 

@@ -14,7 +14,6 @@ import (
 
 type Data struct {
 	Features []Feature
-	dataMap  map[int]Feature
 }
 
 type Feature struct {
@@ -51,7 +50,6 @@ var supportedImageExts = map[string]string{
 func NewData() *Data {
 	return &Data{
 		Features: []Feature{},
-		dataMap:  make(map[int]Feature),
 	}
 }
 
@@ -88,7 +86,6 @@ func LoadJSON(filename, dataDir string, defaultLength time.Duration) (*Data, err
 		} else {
 			filteredFeatures = append(filteredFeatures, feature)
 		}
-		data.dataMap[feature.ID] = feature
 	}
 
 	sort.Slice(filteredFeatures, func(i, j int) bool {
@@ -140,11 +137,12 @@ func (d *Data) PurgeCategory(dataDir, dir string) error {
 }
 
 func (d *Data) GetFeature(id int) (*Feature, error) {
-	feature, ok := d.dataMap[id]
-	if !ok {
-		return nil, fmt.Errorf("feature not found")
+	for i := range d.Features {
+		if d.Features[i].ID == id {
+			return &d.Features[i], nil
+		}
 	}
-	return &feature, nil
+	return nil, fmt.Errorf("feature not found")
 }
 
 func (f *Feature) GetFeatureItems(defaultLength time.Duration) error {
