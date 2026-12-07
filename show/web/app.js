@@ -103,7 +103,9 @@
 
   // Listen for the custom "data" event sent by Go (see sseHandler).
   featureItemEventSource.addEventListener("data", function (event) {
-    showSlide(event.data);
+    const featureItemData = JSON.parse(event.data);
+    const url = `/images/${featureItemData.path}`;
+    showSlide(url);
     if (overlay.style.opacity === "1") {
       overlay.style.opacity = "0";
     }
@@ -121,11 +123,8 @@
   featureEventSource.addEventListener("data", function (event) {
     if (!event.data) return;
     const featureData = JSON.parse(event.data);
-    if (!featureData.title || featureData.category) {
-      overlay.style.opacity = "0";
-      return;
-    }
-    overlay.innerHTML = `Now playing: ${featureData.title}`;
+    const text = featureData.title ? `Now playing: ${featureData.title}` : '';
+    overlay.innerHTML = text
     overlay.style.opacity = "1";
   });
 

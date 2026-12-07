@@ -3,7 +3,6 @@ package show
 import (
 	"context"
 	"log"
-	"net/url"
 	"time"
 
 	"songarooni/data"
@@ -92,14 +91,8 @@ func (s *Slideshow) cycle(ctx context.Context, feature data.Feature) {
 // it (POST /advance — see app.js's reveal() and its load-error path,
 // which both call it), and only then dwells for data's own duration.
 func (s *Slideshow) displayData(ctx context.Context, featureItem data.FeatureItem) bool {
-	u, err := url.JoinPath("/images", featureItem.Path)
-	if err != nil {
-		log.Printf("display: error joining path for slide %s: %v", featureItem.Path, err)
-		return false
-	}
-
 	select {
-	case s.featureItemChan <- u:
+	case s.featureItemChan <- featureItem:
 	case <-ctx.Done():
 		return false
 	}
@@ -115,7 +108,7 @@ func (s *Slideshow) displayData(ctx context.Context, featureItem data.FeatureIte
 	select {
 	case <-s.advanceChan:
 	case <-time.After(maxRevealWait):
-		log.Printf("display: %s never acknowledged within %s; advancing anyway", u, maxRevealWait)
+		log.Printf("display: %s never acknowledged within %s; advancing anyway", featureItem.Path, maxRevealWait)
 	case <-ctx.Done():
 		return false
 	}

@@ -25,7 +25,7 @@ type Slideshow struct {
 
 	defaultLength    time.Duration
 	controlPanelPort int
-	featureItemChan  chan string
+	featureItemChan  chan data.FeatureItem
 	featureChan      chan data.Feature
 
 	// advanceChan carries one signal per POST /advance — the browser's way
@@ -52,7 +52,7 @@ func New(showPort int, parentDir string, featureData *data.Data, defaultLength t
 		data:             featureData,
 		defaultLength:    defaultLength,
 		controlPanelPort: controlPanelPort,
-		featureItemChan:  make(chan string),
+		featureItemChan:  make(chan data.FeatureItem),
 		featureChan:      make(chan data.Feature),
 		advanceChan:      make(chan struct{}, 1),
 		ctx:              context.Background(), // overwritten by Run; keeps Show safe to call even earlier
@@ -114,7 +114,12 @@ func (s *Slideshow) sseFeatureItemHandler(w http.ResponseWriter, r *http.Request
 	for {
 		select {
 		case msg := <-s.featureItemChan:
-			w.Write([]byte("event: data\ndata: " + msg + "\n\n"))
+			j, err := json.Marshal(msg)
+			if err != nil {
+				log.Printf("error marshaling data")
+				continue
+			}
+			w.Write([]byte("event: data\ndata:" + string(j) + "\n\n"))
 			flusher.Flush()
 		case <-r.Context().Done():
 			return

@@ -57,10 +57,11 @@ function renderList() {
     title.className = 'song-title';
     info.className = 'song-info';
   
+    const label = song.title ? song.title : song.category;
     title.textContent =
       ((song.tempo)) ?
-        `${song.title} — ${song.tempo} BPM`.trim() :
-        song.title;
+        `${label} — ${song.tempo} BPM`.trim() :
+        label;
 
     info.textContent = song.id === defaultSongId || (!song.artist && !song.genre) ?
       '' :
