@@ -12,7 +12,10 @@ import (
 	"time"
 )
 
-type Data []Feature
+type Data struct {
+	Features []Feature
+	dataMap  map[int]Feature
+}
 
 type Feature struct {
 	ID              int              `json:"id"`
@@ -45,15 +48,22 @@ var supportedImageExts = map[string]string{
 	".png": "image", ".jpg": "image", ".jpeg": "image", ".gif": "image", ".mp4": "video",
 }
 
-func LoadJSON(filename, dataDir string, defaultLength time.Duration) (Data, error) {
+func NewData() *Data {
+	return &Data{
+		Features: []Feature{},
+		dataMap:  make(map[int]Feature),
+	}
+}
+
+func LoadJSON(filename, dataDir string, defaultLength time.Duration) (*Data, error) {
 	file, err := os.Open(filename)
 	if err != nil {
 		return nil, err
 	}
 	defer file.Close()
 
-	var data Data
-	err = json.NewDecoder(file).Decode(&data)
+	data := NewData()
+	err = json.NewDecoder(file).Decode(&data.Features)
 	if err != nil {
 		return nil, err
 	}
@@ -65,7 +75,7 @@ func LoadJSON(filename, dataDir string, defaultLength time.Duration) (Data, erro
 
 	var filteredFeatures []Feature
 
-	for _, feature := range data {
+	for _, feature := range data.Features {
 		feature.Path = filepath.Join(dataDir, feature.Dir)
 		if err := feature.GetFeatureItems(defaultLength); err != nil {
 			// A row carrying one of the structural categories (default,
@@ -78,12 +88,13 @@ func LoadJSON(filename, dataDir string, defaultLength time.Duration) (Data, erro
 		} else {
 			filteredFeatures = append(filteredFeatures, feature)
 		}
+		data.dataMap[feature.ID] = feature
 	}
 
 	sort.Slice(filteredFeatures, func(i, j int) bool {
 		return strings.ToLower(filteredFeatures[i].Title) < strings.ToLower(filteredFeatures[j].Title)
 	})
-	data = filteredFeatures
+	data.Features = filteredFeatures
 	return data, nil
 }
 
@@ -91,7 +102,7 @@ func LoadJSON(filename, dataDir string, defaultLength time.Duration) (Data, erro
 func (d *Data) GetCategoryFrequencyForFeature(featureID int, category string) int {
 	var featureCategoryFrequency int
 	var categoryFrequency int
-	for _, feature := range *d {
+	for _, feature := range d.Features {
 		if feature.ID == featureID {
 			for _, featureCategory := range feature.CategoryConfigs {
 				if featureCategory.Category == category {
@@ -126,6 +137,14 @@ func (d *Data) PurgeCategory(dataDir, dir string) error {
 	}
 
 	return nil
+}
+
+func (d *Data) GetFeature(id int) (*Feature, error) {
+	feature, ok := d.dataMap[id]
+	if !ok {
+		return nil, fmt.Errorf("feature not found")
+	}
+	return &feature, nil
 }
 
 func (f *Feature) GetFeatureItems(defaultLength time.Duration) error {

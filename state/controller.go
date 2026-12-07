@@ -12,8 +12,7 @@ import (
 type Controller struct {
 	mu sync.Mutex
 
-	features []data.Feature
-	byID     map[int]*data.Feature
+	featureData *data.Data
 
 	selected *data.Feature
 	playing  *data.Feature
@@ -24,18 +23,13 @@ type Controller struct {
 	shutdown func()
 }
 
-func NewController(features []data.Feature, display show.Display, cfg config.Config, shutdown func()) *Controller {
-	byID := make(map[int]*data.Feature)
-	for _, feature := range features {
-		byID[feature.ID] = &feature
-	}
+func NewController(featureData *data.Data, display show.Display, cfg config.Config, shutdown func()) *Controller {
 	return &Controller{
-		mu:       sync.Mutex{},
-		features: features,
-		byID:     byID,
-		display:  display,
-		Config:   cfg,
-		shutdown: shutdown,
+		mu:          sync.Mutex{},
+		featureData: featureData,
+		display:     display,
+		Config:      cfg,
+		shutdown:    shutdown,
 	}
 }
 
@@ -43,7 +37,7 @@ func NewController(features []data.Feature, display show.Display, cfg config.Con
 func (c *Controller) Data() []data.Feature {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.features
+	return c.featureData.Features
 }
 
 // Select chooses feature by id id as the selected song.
@@ -51,8 +45,12 @@ func (c *Controller) Select(id int) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	feature, ok := c.byID[id]
-	if !ok {
+	if c.featureData == nil {
+		return fmt.Errorf("featureData is nil")
+	}
+
+	feature, err := c.featureData.GetFeature(id)
+	if err != nil || feature == nil {
 		return fmt.Errorf("no song with id %d", id)
 	}
 	c.selected = feature
@@ -72,8 +70,12 @@ func (c *Controller) SelectRelative(delta int) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
+	if c.featureData == nil {
+		return fmt.Errorf("featureData is nil")
+	}
+
 	var order []data.Feature
-	for _, s := range c.features {
+	for _, s := range c.featureData.Features {
 		order = append(order, s)
 	}
 	if len(order) == 0 {

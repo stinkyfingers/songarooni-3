@@ -21,8 +21,7 @@ var embeddedBkgd []byte
 type Slideshow struct {
 	showPort  int
 	parentDir string // config's SlideDir
-	data      data.Data
-	dataMap   map[int]data.Feature
+	data      *data.Data
 
 	defaultLength    time.Duration
 	controlPanelPort int
@@ -46,16 +45,11 @@ type Slideshow struct {
 // reaches the main server at the same hostname it reaches this one at,
 // just a different port, so only the port number needs to travel to the
 // page, not a full URL.
-func New(showPort int, parentDir string, featureData data.Data, defaultLength time.Duration, controlPanelPort int) *Slideshow {
-	dataMap := make(map[int]data.Feature)
-	for i := range featureData {
-		dataMap[featureData[i].ID] = featureData[i]
-	}
+func New(showPort int, parentDir string, featureData *data.Data, defaultLength time.Duration, controlPanelPort int) *Slideshow {
 	return &Slideshow{
 		showPort:         showPort,
 		parentDir:        parentDir,
 		data:             featureData,
-		dataMap:          dataMap,
 		defaultLength:    defaultLength,
 		controlPanelPort: controlPanelPort,
 		featureItemChan:  make(chan string),

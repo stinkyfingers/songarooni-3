@@ -59,7 +59,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("data file invalid, refusing to start:\n%v", err)
 	}
-	log.Printf("loaded %d songs from %s", len(featureData), cfg.DataFile)
+	log.Printf("loaded %d songs from %s", len(featureData.Features), cfg.DataFile)
 
 	// show
 	showRunner := show.New(cfg.ShowPort, cfg.MediaDir, featureData, cfg.SlideIntervalSeconds, cfg.ControlPanelPort)

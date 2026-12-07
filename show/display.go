@@ -27,8 +27,8 @@ const maxRevealWait = 10 * time.Second
 // deck (see LoadJSON/GetFeatureItems) and starts cycling it, pushing each
 // slide's URL to every connected SSE client.
 func (s *Slideshow) Show(id int) {
-	feature, ok := s.dataMap[id]
-	if !ok {
+	feature, err := s.data.GetFeature(id)
+	if err != nil || feature == nil {
 		log.Printf("display: error resolving slides for song id %d", id)
 		return
 	}
@@ -41,10 +41,10 @@ func (s *Slideshow) Show(id int) {
 	s.cancelShow = cancel
 	s.showMu.Unlock()
 
-	go s.cycle(ctx, feature)
+	go s.cycle(ctx, *feature)
 	go func() {
 		select {
-		case s.featureChan <- feature:
+		case s.featureChan <- *feature:
 		case <-ctx.Done():
 			return
 		}
@@ -68,7 +68,7 @@ func (s *Slideshow) cycle(ctx context.Context, feature data.Feature) {
 		if !s.displayData(ctx, data) {
 			return // ctx was canceled (or the path was unjoinable) — stop the goroutine, same as the old inline return did
 		}
-		for j, category := range s.data {
+		for j, category := range s.data.Features {
 			if category.Category == "" || category.Category == feature.Category {
 				continue
 			}
@@ -80,7 +80,7 @@ func (s *Slideshow) cycle(ctx context.Context, feature data.Feature) {
 					log.Println("error displaying category", category.Category)
 					continue
 				}
-				s.data[j].IncrementFeatureItemIndex()
+				s.data.Features[j].IncrementFeatureItemIndex()
 			}
 		}
 
