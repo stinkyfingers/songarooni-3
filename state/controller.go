@@ -146,10 +146,12 @@ func (c *Controller) GetState() State {
 		s.HasSelection = true
 		s.SelectedSongID = c.selected.ID
 		s.SelectedTitle = c.selected.Title
+		s.SelectedCategory = c.selected.Category
 	}
 	if c.playing != nil {
 		s.PlayingSongID = c.playing.ID
 		s.PlayingTitle = c.playing.Title
+		s.PlayingCategory = c.playing.Category
 		s.Running = true
 	}
 	return s

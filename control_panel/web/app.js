@@ -78,18 +78,22 @@ function renderList() {
 }
 
 function renderState() {
+  const trim = (title) => {
+    return title.length > MAX_TITLE_LENGTH ? title.slice(0, MAX_TITLE_LENGTH - 3) + '...' : title;
+  }
+
   if (state.running) {
-    const playingTitle = state.playingTitle.length > MAX_TITLE_LENGTH ? state.playingTitle.slice(0, MAX_TITLE_LENGTH - 3) + '...' : state.playingTitle;
+    const playingTitle = state.playingTitle?.length ? trim(state.playingTitle) : state.playingCategory;
     el.nowTitle.textContent = `Playing: ${playingTitle}`;
   } else if (state.hasSelection) {
-    const selectedTitle = state.selectedTitle.length > MAX_TITLE_LENGTH ? state.selectedTitle.slice(0, MAX_TITLE_LENGTH - 3) + '...' : state.selectedTitle;
+    const selectedTitle = state.selectedTitle?.length ? trim(state.selectedTitle) : state.selectedCategory;
     el.nowTitle.textContent = `Selected: ${selectedTitle}`;
   } else {
     el.nowTitle.textContent = 'No song selected';
   }
   el.upNext.textContent =
     state.running && state.selectedSongId !== state.playingSongId
-      ? `Up next: ${state.selectedTitle}`
+      ? `Up next: ${state.selectedTitle?.length ? state.selectedTitle : state.selectedCategory}`
       : '';
 
   const defaultSelected = state.hasSelection && state.selectedSongId === defaultSongId;
