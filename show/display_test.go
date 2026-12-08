@@ -9,11 +9,11 @@ import (
 	"songarooni/data"
 )
 
-func recvOrTimeout(t *testing.T, ch <-chan string) string {
+func recvOrTimeout(t *testing.T, ch <-chan data.FeatureItem) string {
 	t.Helper()
 	select {
 	case got := <-ch:
-		return got
+		return got.Path
 	case <-time.After(time.Second):
 		t.Fatal("timed out waiting for a push on featureItemChan")
 		return ""
@@ -63,7 +63,7 @@ func TestShowPushesFirstSlideImmediately(t *testing.T) {
 
 	s.Show(1)
 
-	want := "/images/" + filepath.Join("song-one", "a.png")
+	want := filepath.Join("song-one", "a.png")
 	if got := recvOrTimeout(t, s.featureItemChan); got != want {
 		t.Fatalf("expected %q, got %q", want, got)
 	}
@@ -89,7 +89,7 @@ func TestShowCancelsPreviousCycle(t *testing.T) {
 	recvOrTimeout(t, s.featureItemChan) // consume song 1's first push
 
 	s.Show(2)
-	want := "/images/" + filepath.Join("song-two", "x.png")
+	want := filepath.Join("song-two", "x.png")
 	if got := recvOrTimeout(t, s.featureItemChan); got != want {
 		t.Fatalf("expected the new deck's slide %q, got %q", want, got)
 	}
@@ -148,7 +148,7 @@ func TestShowStillDisplaysMainDeckWhenCommercialsAndLogoAreEmpty(t *testing.T) {
 
 	s.Show(1)
 
-	want := "/images/" + filepath.Join("song-one", "a.png")
+	want := filepath.Join("song-one", "a.png")
 	if got := recvOrTimeout(t, s.featureItemChan); got != want {
 		t.Fatalf("expected the main deck's slide despite empty commercials/logo/candid, got %q", got)
 	}
@@ -175,7 +175,7 @@ func TestShowInterleavesCandid(t *testing.T) {
 
 	s.Show(1)
 
-	wantMain := "/images/" + filepath.Join("song-one", "a.png")
+	wantMain :=  filepath.Join("song-one", "a.png")
 	if got := recvOrTimeout(t, s.featureItemChan); got != wantMain {
 		t.Fatalf("expected the main deck's slide first, got %q", got)
 	}
@@ -186,8 +186,8 @@ func TestShowInterleavesCandid(t *testing.T) {
 	// default 1s recvOrTimeout allows.
 	select {
 	case got := <-s.featureItemChan:
-		wantCandid := "/images/" + filepath.Join("candid", "c1.jpg")
-		if got != wantCandid {
+		wantCandid :=filepath.Join("candid", "c1.jpg")
+		if got.Path != wantCandid {
 			t.Fatalf("expected the interleaved candid slide %q, got %q", wantCandid, got)
 		}
 	case <-time.After(maxRevealWait + crossfadePadding + 3*time.Second):
@@ -214,7 +214,7 @@ func TestShowDoesNotPanicWhenFrequenciesAreZero(t *testing.T) {
 
 	s.Show(1) // must not panic on the first (or any) iteration
 
-	want := "/images/" + filepath.Join("song-one", "a.png")
+	want :=filepath.Join("song-one", "a.png")
 	if got := recvOrTimeout(t, s.featureItemChan); got != want {
 		t.Fatalf("expected the main deck's slide, got %q", got)
 	}
