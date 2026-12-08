@@ -3,6 +3,7 @@ package data
 import (
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"log"
 	"math/rand"
 	"os"
@@ -21,6 +22,7 @@ type Feature struct {
 	Title           string           `json:"title"`
 	Category        string           `json:"category,omitempty"`
 	Dir             string           `json:"dir"`
+	Formula         string           `json:"formula"`
 	Path            string           `json:"path"`
 	Tempo           int              `json:"tempo"`
 	Artist          string           `json:"artist,omitempty"`
@@ -75,17 +77,18 @@ func LoadJSON(filename, dataDir string, defaultLength time.Duration) (*Data, err
 
 	for _, feature := range data.Features {
 		feature.Path = filepath.Join(dataDir, feature.Dir)
-		if err := feature.GetFeatureItems(defaultLength); err != nil {
-			// A row carrying one of the structural categories (default,
-			// logo, commercials, candid) must stay in the catalog
-			if feature.Category != "" {
-				filteredFeatures = append(filteredFeatures, feature)
-			} else {
-				log.Printf("slide validation: %s: %s", feature.Title, err)
-			}
+
+		if feature.Formula != "" {
+			err = feature.GetFeatureItemsByFormula(dataDir)
 		} else {
-			filteredFeatures = append(filteredFeatures, feature)
+			err = feature.GetFeatureItems(defaultLength)
 		}
+		if err != nil && !os.IsNotExist(err) {
+			// keep empty dirs
+			log.Printf("slide validation: %s: %s", feature.Title, err)
+			continue
+		}
+		filteredFeatures = append(filteredFeatures, feature)
 	}
 
 	sort.Slice(filteredFeatures, func(i, j int) bool {
@@ -145,7 +148,46 @@ func (d *Data) GetFeature(id int) (*Feature, error) {
 	return nil, fmt.Errorf("feature not found")
 }
 
+func (f *Feature) GetFeatureItemsByFormula(dataDir string) error {
+	switch f.Formula {
+	case "all_videos":
+		err := filepath.WalkDir(dataDir, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() {
+				if strings.HasPrefix(d.Name(), ".") {
+					return filepath.SkipDir
+				}
+			} else {
+				if ext, ok := supportedImageExts[filepath.Ext(path)]; ok && ext == "video" {
+					length, err := MP4Duration(path)
+					if err != nil {
+						return fmt.Errorf("slide validation: error reading video duration for %s", path)
+					}
+					_, featureItemPath, _ := strings.Cut(path, string(os.PathSeparator))
+					f.FeatureItems = append(f.FeatureItems, FeatureItem{Path: featureItemPath, Length: length})
+				}
+			}
+
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+		rand.Shuffle(len(f.FeatureItems), func(i, j int) {
+			f.FeatureItems[i], f.FeatureItems[j] = f.FeatureItems[j], f.FeatureItems[i]
+		})
+	default:
+		return fmt.Errorf("unknown formula %s for %s", f.Formula, f.Dir)
+	}
+	return nil
+}
+
 func (f *Feature) GetFeatureItems(defaultLength time.Duration) error {
+	if f.Path == "" {
+		return nil
+	}
 	info, err := os.Stat(f.Path)
 	if err != nil {
 		return fmt.Errorf("slide directory not found: %s", f.Path)
@@ -185,10 +227,9 @@ func (f *Feature) GetFeatureItems(defaultLength time.Duration) error {
 	if len(featureItems) == 0 {
 		return fmt.Errorf("no supported image files (.png, .jpg, .jpeg, .gif) in %s", f.Path)
 	}
-	for i := len(featureItems) - 1; i > 0; i-- {
-		j := rand.Intn(i + 1)
+	rand.Shuffle(len(featureItems), func(i, j int) {
 		featureItems[i], featureItems[j] = featureItems[j], featureItems[i]
-	}
+	})
 	f.FeatureItems = featureItems
 	return nil
 }
