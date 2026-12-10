@@ -7,10 +7,10 @@ VIDEO_SRC="${HOME}/Desktop/gemini_*"
 VIDEO_DEST="${REMOTE}:/mnt/gigastone/songarooni_images/$1"
 VIDEO_LOCAL_DEST="${LOCAL_DIR:-data_directory/$1}"
 
-# default images
+# images
 IMG_SRC="${HOME}/Desktop/Gemini_*"
-IMG_DEST="${REMOTE}:/mnt/gigastone/songarooni_images/default"
-IMG_LOCAL_DEST="${LOCAL_DIR:-data_directory/default}"
+IMG_DEST="${REMOTE}:/mnt/gigastone/songarooni_images/$1"
+IMG_LOCAL_DEST="${LOCAL_DIR:-data_directory/$1}"
 
 if [[ -z "$1" ]]; then
     echo "Missing video folder arg - skipping videos"
@@ -21,11 +21,12 @@ else
         scp "$f" "$VIDEO_DEST"
         scp "$f" "$VIDEO_LOCAL_DEST"
     done
-fi
 
-# Default images
-for f in $IMG_SRC; do
-    [[ -f "$f" ]] || continue
-    scp "$f" "$IMG_DEST"
-    scp "$f" "$IMG_LOCAL_DEST"
-done
+    # images
+    for f in $IMG_SRC; do
+        [[ -f "$f" ]] || continue
+        scp "$f" "$IMG_DEST"
+        scp "$f" "$IMG_LOCAL_DEST"
+    done
+
+fi
