@@ -165,11 +165,13 @@ func (f *Feature) GetFeatureItemsByFormula(dataDir string) error {
 					if err != nil {
 						return fmt.Errorf("slide validation: error reading video duration for %s", path)
 					}
-					_, featureItemPath, _ := strings.Cut(path, string(os.PathSeparator))
+					featureItemPath, err := filepath.Rel(dataDir, path)
+					if err != nil {
+						return err
+					}
 					f.FeatureItems = append(f.FeatureItems, FeatureItem{Path: featureItemPath, Length: length})
 				}
 			}
-
 			return nil
 		})
 		if err != nil {
