@@ -18,6 +18,8 @@ type Display interface {
 // out.
 const crossfadePadding = 1 * time.Second
 
+const videoFadePadding = 3 * time.Second
+
 // maxRevealWait caps how long displayData waits for the browser's
 // POST /advance before giving up and moving on anyway.
 const maxRevealWait = 10 * time.Second
@@ -92,6 +94,10 @@ func (s *Slideshow) cycle(ctx context.Context, feature data.Feature) {
 // it (POST /advance — see app.js's reveal() and its load-error path,
 // which both call it), and only then dwells for data's own duration.
 func (s *Slideshow) displayData(ctx context.Context, featureItem data.FeatureItem) bool {
+	fadePadding := crossfadePadding
+	if featureItem.IsVideo() {
+		fadePadding = videoFadePadding
+	}
 	select {
 	case s.featureItemChan <- featureItem:
 	case <-ctx.Done():
@@ -115,7 +121,7 @@ func (s *Slideshow) displayData(ctx context.Context, featureItem data.FeatureIte
 	}
 
 	select {
-	case <-time.After(featureItem.Length + crossfadePadding):
+	case <-time.After(featureItem.Length + fadePadding):
 	case <-ctx.Done():
 		return false
 	}

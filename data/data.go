@@ -264,3 +264,10 @@ func (f *Feature) GetFeatureItemIndex() int {
 	}
 	return *f.featureItemIndex
 }
+
+func (f *FeatureItem) IsVideo() bool {
+	if ext, ok := supportedImageExts[filepath.Ext(f.Path)]; ok && ext == "video" {
+		return true
+	}
+	return false
+}
