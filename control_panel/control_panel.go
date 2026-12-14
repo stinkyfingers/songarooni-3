@@ -197,7 +197,6 @@ func handleCandidUpload(w http.ResponseWriter, r *http.Request, slideDir string,
 			}
 		}
 	}
-
 	writeJSON(w, http.StatusOK, map[string]any{"saved": saved, "errors": failures})
 }
 

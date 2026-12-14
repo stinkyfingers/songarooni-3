@@ -75,7 +75,7 @@ func (s *Slideshow) cycle(ctx context.Context, feature data.Feature) {
 			}
 
 			categoryFrequency := s.data.GetCategoryFrequencyForFeature(feature.ID, category.Category)
-			index := category.GetFeatureItemIndex()
+			index := s.data.Features[j].GetFeatureItemIndex()
 
 			if categoryFrequency > 0 && i%categoryFrequency == categoryFrequency-1 && len(category.FeatureItems) > index {
 				if !s.displayData(ctx, category.FeatureItems[index]) {

@@ -227,7 +227,11 @@ func (f *Feature) GetFeatureItems(defaultLength time.Duration) error {
 		}
 	}
 	if len(featureItems) == 0 {
-		return fmt.Errorf("no supported image files (.png, .jpg, .jpeg, .gif) in %s", f.Path)
+		if f.Category == "" {
+			return fmt.Errorf("no supported image files (.png, .jpg, .jpeg, .gif) in %s", f.Path)
+		} else {
+			log.Printf("empty category: %s\n", f.Category)
+		}
 	}
 	rand.Shuffle(len(featureItems), func(i, j int) {
 		featureItems[i], featureItems[j] = featureItems[j], featureItems[i]
