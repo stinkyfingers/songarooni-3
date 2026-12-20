@@ -29,6 +29,7 @@ type Feature struct {
 	Genre           string           `json:"genre,omitempty"`
 	Year            string           `json:"year,omitempty"`
 	Frequency       int              `json:"frequency"`
+	HoldDuration    time.Duration    `json:"hold_duration"` // only used for live_video category
 	FeatureItems    []FeatureItem    `json:"feature_data,omitempty"`
 	CategoryConfigs []CategoryConfig `json:"category_configs"`
 
@@ -187,6 +188,16 @@ func (f *Feature) GetFeatureItemsByFormula(dataDir string) error {
 }
 
 func (f *Feature) GetFeatureItems(defaultLength time.Duration) error {
+	// live video
+	if f.Category == "live video" {
+		fmt.Println(f.HoldDuration)
+		f.FeatureItems = append(f.FeatureItems, FeatureItem{
+			Path:   f.Dir,
+			Length: f.HoldDuration,
+		})
+		return nil
+	}
+	// general slideshow stuff
 	if f.Path == "" {
 		return nil
 	}

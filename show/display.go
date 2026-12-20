@@ -65,8 +65,8 @@ func (s *Slideshow) cycle(ctx context.Context, feature data.Feature) {
 	}
 
 	for {
-		data := feature.FeatureItems[i]
-		if !s.displayData(ctx, data) {
+		featureItemData := feature.FeatureItems[i]
+		if !s.displayData(ctx, featureItemData) {
 			return // ctx was canceled (or the path was unjoinable) — stop the goroutine, same as the old inline return did
 		}
 		for j, category := range s.data.Features {
@@ -85,7 +85,6 @@ func (s *Slideshow) cycle(ctx context.Context, feature data.Feature) {
 				s.data.Features[j].IncrementFeatureItemIndex()
 			}
 		}
-
 		advanceIndex()
 	}
 }

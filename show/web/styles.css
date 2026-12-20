@@ -42,3 +42,8 @@ html, body {
     transition: opacity 1000ms;
     opacity: 0;
 }
+
+iframe.slide {
+  border: 0;
+  background: #000;
+}

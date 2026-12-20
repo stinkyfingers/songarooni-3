@@ -5,17 +5,24 @@
   var activeLayer = 0;
   var videoSuffixes = [".mp4"];
   var overlay = document.getElementById("overlay");
+  var LIVE_VIDEO_PATH = "live_video";
+  var CAMERA_URL = "http://localhost:8889/cam";
 
-  function isVideo(url) {
-    return videoSuffixes.some(function (s) { return url.toLowerCase().endsWith(s); });
+  function isVideo(path) {
+    return videoSuffixes.some(function (s) { return path.toLowerCase().endsWith(s); });
   }
 
-  // Builds whichever element type this slide needs. Both share the "slide"
-  // class, so the existing crossfade CSS (position/size/opacity transition)
-  // applies identically to images and video — no separate styling needed.
-  function makeLayerElement(url) {
+  // Builds whichever element type this slide needs. All three share the
+  // "slide" class, so the existing crossfade CSS (position/size/opacity
+  // transition) applies identically to images, video, and the live camera
+  // feed — no separate styling needed.
+  function makeLayerElement(featureItemData) {
     var el;
-    if (isVideo(url)) {
+    if (featureItemData.path === LIVE_VIDEO_PATH) {
+      el = document.createElement("iframe");
+      el.allow = "autoplay; fullscreen";
+      el.src = CAMERA_URL;
+    } else if (isVideo(featureItemData.path)) {
       el = document.createElement("video");
       // No autoplay: on slow hardware (the Pi, not a desktop), decoding can
       // lag far enough behind that autoplay has already advanced playback
@@ -25,21 +32,22 @@
       el.muted = true;
       el.playsInline = true; // avoid iOS/Safari forcing fullscreen takeover on autoplay
       el.preload = "auto"; // buffer eagerly rather than conservatively — reduces jerky playback on the Pi
+      el.src = `/images/${featureItemData.path}`;
     } else {
       el = document.createElement("img");
+      el.src = `/images/${featureItemData.path}`;
     }
     el.className = "slide";
-    el.src = url;
     return el;
   }
 
-  // Crossfades to url. There's no local deck or timer here — the server
-  // decides what to show and when by pushing one URL per SSE message; this
-  // just renders whatever arrives.
-  function showSlide(url) {
+  // Crossfades to featureItemData's slide. There's no local deck or timer
+  // here — the server decides what to show and when by pushing one
+  // FeatureItem per SSE message; this just renders whatever arrives.
+  function showSlide(featureItemData) {
     var nextLayer = 1 - activeLayer;
     var oldEl = layers[nextLayer];
-    var newEl = makeLayerElement(url);
+    var newEl = makeLayerElement(featureItemData);
 
     var reveal = function () {
       // Force a reflow so the browser commits newEl's current (not yet
@@ -75,7 +83,7 @@
     // we still need to tell the server this slide is a lost cause so it
     // doesn't sit waiting the full maxRevealWait before moving on.
     var onLoadError = function () {
-      console.error("Failed to load slide:", url);
+      console.error("Failed to load slide:", featureItemData.path);
       notifyAdvance();
     };
     // Images fire "load"; video elements don't — "loadeddata" is their
@@ -104,8 +112,7 @@
   // Listen for the custom "data" event sent by Go (see sseHandler).
   featureItemEventSource.addEventListener("data", function (event) {
     const featureItemData = JSON.parse(event.data);
-    const url = `/images/${featureItemData.path}`;
-    showSlide(url);
+    showSlide(featureItemData);
     if (overlay.style.opacity === "1") {
       overlay.style.opacity = "0";
     }
