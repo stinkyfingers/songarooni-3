@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"songarooni/camera"
 	"songarooni/config"
 	"songarooni/control_panel"
 	"songarooni/data"
@@ -89,6 +90,15 @@ func main() {
 	log.Printf("running kiosk on port %d\n", cfg.ShowPort)
 	defer kioskShutdown() // shutdown no matter what
 
+	// camera (live video feed) — best-effort: unlike the subsystems above,
+	// a failure here must never be fatal, since the webcam/ffmpeg/mediamtx
+	// are all optional and the slideshow must keep running without them.
+	cam := camera.New(cfg.CameraDevice)
+	cameraShutdown, err := cam.Run(ctx)
+	if err != nil {
+		log.Println("error starting camera:", err)
+	}
+
 	// pedal
 	pedalShutdown := pedal.Watch(ctx, cfg.PedalDeviceName, controller)
 	defer pedalShutdown()
@@ -108,6 +118,10 @@ func main() {
 	err = showShutdown(shutdownCtx)
 	if err != nil {
 		log.Fatal("error shutting down show server")
+	}
+	err = cameraShutdown(shutdownCtx)
+	if err != nil {
+		log.Println("error shutting down camera:", err)
 	}
 
 	log.Println("shut down complete")

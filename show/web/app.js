@@ -6,7 +6,7 @@
   var videoSuffixes = [".mp4"];
   var overlay = document.getElementById("overlay");
   var LIVE_VIDEO_PATH = "live_video";
-  var CAMERA_URL = "http://localhost:8889/cam";
+  var CAMERA_URL = "/cam/"; // same-origin; the show server reverse-proxies this to mediamtx
 
   function isVideo(path) {
     return videoSuffixes.some(function (s) { return path.toLowerCase().endsWith(s); });

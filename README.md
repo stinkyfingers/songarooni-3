@@ -163,6 +163,36 @@ The default GPU memory split (as little as 76M on some Raspberry Pi OS images) i
 - **Thermal throttling**: `vcgencmd measure_temp` and `vcgencmd get_throttled`. Decoding the latter: bit `0x4` means *currently* throttled, `0x2` means frequency *currently* capped — both low/0 is good; `0x20000`/`0x40000` etc. mean capping/throttling happened *at some point since boot*, historical only. Sustained video decode generates real heat; if temps are consistently near 80°C, a heatsink/fan is worth adding.
 - **Video encoding**: an oversized or high-profile H.264 encode can silently fall back to slow software decoding even with hardware decode available. Re-encoding at a resolution matching the actual display, Baseline or Main profile, moderate bitrate, is usually the single biggest win for a Pi 3/4-class board.
 
+## One-time Pi setup: live camera feed
+
+Optional: a live webcam feed shown alongside the slideshow. songarooni
+itself launches and supervises both pieces — mediamtx (the streaming
+server) and ffmpeg (the webcam publisher) — the same way it already
+supervises the kiosk browser, so there's nothing to add to `start.sh` or
+systemd. If either is missing, crashes, or the webcam is unplugged, the
+rest of the slideshow is unaffected; songarooni just keeps retrying in the
+background.
+
+1. **Install ffmpeg and mediamtx** (once per Pi):
+   ```bash
+   ./scripts/install-camera-deps.sh
+   ```
+   This pins a specific mediamtx version — check
+   [github.com/bluenviron/mediamtx/releases](https://github.com/bluenviron/mediamtx/releases)
+   and bump `MEDIAMTX_VERSION` in the script if you want a newer one.
+
+2. **Find the webcam's device path**:
+   ```bash
+   ls /dev/video*          # or: v4l2-ctl --list-devices
+   ```
+
+3. **Set `camera_device`** in `config.prod.yaml` to that path (e.g.
+   `/dev/video0`). Leaving it unset/empty disables the feature entirely —
+   no subprocesses are launched at all.
+
+4. **Deploy and run** as usual (`make deploy` + `./start.sh`) — no extra
+   steps.
+
 ## Venue display: kiosk browser
 
 `songarooni` serves a kiosk-mode slideshow page on its own port (`browser_slideshow_addr`, default `:8888`) and launches a fullscreen kiosk browser window pointed at it, auto-detecting a Chromium-family browser on `PATH` (`chromium-browser`, `chromium`, `google-chrome`, in that order — covers both older and current Raspberry Pi OS versions, which renamed the binary across releases). Set `browser_command` in `config.yaml` to override the auto-detected command entirely (a full command + args list; `{{url}}` is replaced with the slideshow page's URL) if you need something else. See `internal/slideshow` and `plans/browser-slideshow-plan.md` (which also covers an earlier `feh`-based display, since removed in favor of this).

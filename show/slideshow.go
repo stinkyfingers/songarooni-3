@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/http/httputil"
+	"net/url"
 	"sync"
 	"time"
 
@@ -16,6 +18,14 @@ import (
 
 //go:embed bkgd.jpg
 var embeddedBkgd []byte
+
+// cameraProxyTarget is mediamtx's own default WebRTC port. Proxying /cam/
+// through the show server (rather than having the page's iframe hit this
+// port directly) keeps every URL on the slideshow page same-origin and
+// root-relative, and means a camera that's down/not installed just yields
+// a 502 here — already handled by app.js's generic iframe onerror path,
+// with no camera-specific code needed in the slideshow itself.
+var cameraProxyTarget = &url.URL{Scheme: "http", Host: "localhost:8889"}
 
 // Slideshow serves the kiosk page over HTTP.
 type Slideshow struct {
@@ -71,6 +81,17 @@ func (s *Slideshow) Run(ctx context.Context) (func(context.Context) error, error
 	mux.HandleFunc("GET /featureItem", s.sseFeatureItemHandler)
 	mux.HandleFunc("GET /feature", s.sseFeatureHandler)
 	mux.HandleFunc("POST /advance", s.handleAdvance)
+	// mediamtx's WebRTC (WHEP) page needs more than GET here — it POSTs its
+	// SDP offer to /cam/whep and may PATCH/DELETE for ICE trickle/session
+	// teardown — so each method it uses gets its own explicit pattern.
+	// (A single method-less "/cam/" pattern won't register at all: Go's
+	// ServeMux panics on "GET /" vs "/cam/" as an unresolvable conflict —
+	// neither is more specific than the other once both path and method
+	// are considered — so per-method patterns are required, not optional.)
+	camProxy := httputil.NewSingleHostReverseProxy(cameraProxyTarget)
+	for _, method := range []string{"GET", "POST", "PATCH", "DELETE", "OPTIONS"} {
+		mux.Handle(method+" /cam/", camProxy)
+	}
 	mux.Handle("GET /", http.FileServerFS(webAssets)) // index.html, app.js, styles.css
 
 	server := &http.Server{Addr: fmt.Sprintf(":%d", s.showPort), Handler: mux}
