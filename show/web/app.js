@@ -112,6 +112,7 @@
           innerVideo = null;
         }
         if (innerVideo) {
+          innerVideo.style.background = "url('/bkgd.jpg')";
           innerVideo.addEventListener("playing", reveal, { once: true });
           innerVideo.addEventListener("error", onLoadError, { once: true });
         } else {

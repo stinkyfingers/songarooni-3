@@ -151,9 +151,18 @@ var ffmpegOutputArgs = []string{
 }
 
 // darwinFFmpegCommand captures from an AVFoundation device (device is its
-// numeric index, e.g. "1") — for Mac dev-testing only.
+// numeric index, e.g. "0") — for Mac dev-testing only. AVFoundation's
+// default framerate negotiation (29.97fps) isn't supported by every
+// webcam — some only offer discrete 15/30fps modes — so an explicit,
+// widely-supported framerate/size is requested rather than left to
+// autodetect, which otherwise fails outright with "Selected framerate is
+// not supported by the device."
 func darwinFFmpegCommand(device string) []string {
-	args := []string{"ffmpeg", "-f", "avfoundation", "-i", device}
+	args := []string{
+		"ffmpeg", "-f", "avfoundation",
+		"-framerate", "30", "-video_size", "1280x720",
+		"-i", device,
+	}
 	return append(args, ffmpegOutputArgs...)
 }
 
