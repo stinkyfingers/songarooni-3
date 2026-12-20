@@ -6,7 +6,11 @@
   var videoSuffixes = [".mp4"];
   var overlay = document.getElementById("overlay");
   var LIVE_VIDEO_PATH = "live_video";
-  var CAMERA_URL = "/cam/"; // same-origin; the show server reverse-proxies this to mediamtx
+  // same-origin; the show server reverse-proxies this to mediamtx.
+  // controls=false drops mediamtx's native play/pause/volume bar — see
+  // its reader.js page source, which reads display options from these
+  // query params (defaulting controls to true otherwise).
+  var CAMERA_URL = "/cam/?controls=false";
 
   function isVideo(path) {
     return videoSuffixes.some(function (s) { return path.toLowerCase().endsWith(s); });
@@ -91,6 +95,30 @@
     if (newEl.tagName === "VIDEO") {
       newEl.addEventListener("loadeddata", reveal, { once: true });
       newEl.addEventListener("error", onLoadError, { once: true });
+    } else if (newEl.tagName === "IFRAME") {
+      // The iframe's own "load" only means mediamtx's page has parsed —
+      // the WebRTC/WHEP handshake behind it still takes several more
+      // seconds. Revealing on page-load alone would crossfade in
+      // mediamtx's blank "connecting" box well before any actual video.
+      // Since /cam/ is reverse-proxied same-origin (see cameraProxyTarget
+      // in show/slideshow.go), we can reach into the frame and wait for
+      // its own <video id="video"> to actually start playing instead —
+      // so the previous slide just stays up a little longer.
+      newEl.addEventListener("load", function () {
+        var innerVideo;
+        try {
+          innerVideo = newEl.contentDocument && newEl.contentDocument.getElementById("video");
+        } catch (e) {
+          innerVideo = null;
+        }
+        if (innerVideo) {
+          innerVideo.addEventListener("playing", reveal, { once: true });
+          innerVideo.addEventListener("error", onLoadError, { once: true });
+        } else {
+          reveal(); // unexpected player markup — reveal rather than hang; the server's own maxRevealWait is the final backstop either way
+        }
+      }, { once: true });
+      newEl.onerror = onLoadError;
     } else {
       newEl.onload = reveal;
       newEl.onerror = onLoadError;
