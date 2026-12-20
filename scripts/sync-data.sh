@@ -26,7 +26,7 @@ LOCAL_DIR="${LOCAL_DIR:-data_directory}"
 # if it's missing — the `|| true` keeps a missing/unreadable file from
 # tripping set -e above.
 REMOTE_DIR="${REMOTE_DIR:-$(sed -nE 's/^[[:space:]]*slide_dir:[[:space:]]*"?([^"]+)"?.*/\1/p' config.prod.yaml 2>/dev/null || true)}"
-REMOTE_DIR="${REMOTE_DIR:-/mnt/gigastone/songarooni_images}"
+REMOTE_DIR="${REMOTE_DIR:-/home/admin/songarooni/songarooni_images}"
 
 # --delete is opt-in, not the default: this mirrors a remote directory of
 # real show photos, and silently deleting local-only files on a routine
