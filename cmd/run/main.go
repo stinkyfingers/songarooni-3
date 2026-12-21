@@ -93,7 +93,7 @@ func main() {
 	// camera (live video feed) — best-effort: unlike the subsystems above,
 	// a failure here must never be fatal, since the webcam/ffmpeg/mediamtx
 	// are all optional and the slideshow must keep running without them.
-	cam := camera.New(cfg.CameraDevice)
+	cam := camera.New(cfg.CameraDevice, cfg.CameraRTSPURL)
 	cameraShutdown, err := cam.Run(ctx)
 	if err != nil {
 		log.Println("error starting camera:", err)

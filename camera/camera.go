@@ -1,7 +1,8 @@
-// Package camera supervises the two subprocesses behind the live camera
-// feed: mediamtx (the streaming server) and ffmpeg (the webcam publisher).
-// Both are optional, best-effort, and never fatal to the rest of the show —
-// see Run's doc comment.
+// Package camera supervises the subprocess(es) behind the live camera
+// feed: mediamtx (the streaming server) always, and ffmpeg (the USB
+// webcam publisher) only when there's no directly-pullable IP camera
+// configured instead. Both are optional, best-effort, and never fatal to
+// the rest of the show — see Run's doc comment.
 package camera
 
 import (
@@ -27,47 +28,65 @@ const retryDelay = 3 * time.Second
 // subprocess gets to exit on its own after SIGTERM before being killed.
 const shutdownGrace = 3 * time.Second
 
-// Camera supervises mediamtx and ffmpeg for one webcam.
+// Camera supervises mediamtx and (for the USB path only) ffmpeg for one
+// camera. Exactly one of device or rtspURL should be set; if both are,
+// rtspURL wins (see Run).
 type Camera struct {
-	device string // ffmpeg's platform-specific -i value; "" disables the whole feature
+	device  string // ffmpeg's platform-specific -i value; "" if using rtspURL or disabled
+	rtspURL string // a directly-pullable IP camera's RTSP URL (credentials included); "" if using device or disabled
 }
 
-// New prepares a Camera for device — the exact value to pass to ffmpeg's
+// New prepares a Camera. device is the exact value to pass to ffmpeg's
 // input flag (an AVFoundation index like "1" on macOS, a v4l2 path like
-// /dev/video0 on the Pi). An empty device disables the camera feature
-// entirely: Run starts nothing.
-func New(device string) *Camera {
-	return &Camera{device: device}
+// /dev/video0 on the Pi) for a USB webcam that needs software-encoding.
+// rtspURL is a full RTSP URL (e.g. rtsp://user:pass@192.168.1.50:554/stream1)
+// for an IP camera that already encodes its own H.264 — mediamtx pulls it
+// directly, with no ffmpeg involved at all. Leaving both empty disables
+// the camera feature entirely: Run starts nothing.
+func New(device, rtspURL string) *Camera {
+	return &Camera{device: device, rtspURL: rtspURL}
 }
 
-// Run launches mediamtx and ffmpeg as two independent supervised loops and
-// returns immediately; each keeps restarting its own process until ctx is
+// Run launches mediamtx (always, if either source is configured) and, only
+// for the USB-webcam path, ffmpeg — as independent supervised loops that
+// return immediately; each keeps restarting its own process until ctx is
 // done, regardless of what the other is doing. Any error returned here
-// (missing device config aside, which is not an error) should be logged by
+// (no source configured aside, which is not an error) should be logged by
 // the caller and otherwise ignored — unlike show/control_panel/kiosk, a
 // camera failure must never be fatal to the main application.
 func (c *Camera) Run(ctx context.Context) (func(context.Context) error, error) {
-	if c.device == "" {
+	if c.device == "" && c.rtspURL == "" {
 		return func(context.Context) error { return nil }, nil
 	}
-
-	ffmpegCmd, err := resolveFFmpegCommand(c.device)
-	if err != nil {
-		return func(context.Context) error { return nil }, err
+	if c.device != "" && c.rtspURL != "" {
+		log.Println("camera: both camera_device and camera_rtsp_url are set; camera_rtsp_url takes precedence")
 	}
 
 	ctx, cancel := context.WithCancel(ctx)
-
 	var wg sync.WaitGroup
-	wg.Add(2)
-	go func() {
-		defer wg.Done()
-		supervise(ctx, "mediamtx", []string{"mediamtx"}, mediamtxEnv())
-	}()
-	go func() {
-		defer wg.Done()
-		supervise(ctx, "ffmpeg", ffmpegCmd, nil)
-	}()
+
+	if c.rtspURL != "" {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			supervise(ctx, "mediamtx", []string{"mediamtx"}, mediamtxEnv(c.rtspURL))
+		}()
+	} else {
+		ffmpegCmd, err := resolveFFmpegCommand(c.device)
+		if err != nil {
+			cancel()
+			return func(context.Context) error { return nil }, err
+		}
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			supervise(ctx, "mediamtx", []string{"mediamtx"}, mediamtxEnv("publisher"))
+		}()
+		go func() {
+			defer wg.Done()
+			supervise(ctx, "ffmpeg", ffmpegCmd, nil)
+		}()
+	}
 
 	shutdown := func(context.Context) error {
 		cancel()
@@ -79,11 +98,12 @@ func (c *Camera) Run(ctx context.Context) (func(context.Context) error, error) {
 
 // mediamtxEnv configures mediamtx entirely through its MTX_* environment
 // variables (one per YAML key) rather than a generated/embedded config
-// file — the only setting that actually needs overriding is allowing
-// ffmpeg to publish to the "cam" path at all; everything else keeps
-// mediamtx's own defaults (RTSP :8554, WebRTC :8889).
-func mediamtxEnv() []string {
-	return append(os.Environ(), "MTX_PATHS_CAM_SOURCE=publisher")
+// file. source is either "publisher" (ffmpeg pushes to it, USB-webcam
+// path) or a full RTSP URL (mediamtx pulls directly, IP-camera path);
+// everything else keeps mediamtx's own defaults (RTSP :8554, WebRTC
+// :8889).
+func mediamtxEnv(source string) []string {
+	return append(os.Environ(), "MTX_PATHS_CAM_SOURCE="+source)
 }
 
 // supervise runs name in an infinite restart loop: start it, wait for exit,

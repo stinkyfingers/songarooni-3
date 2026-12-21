@@ -165,33 +165,71 @@ The default GPU memory split (as little as 76M on some Raspberry Pi OS images) i
 
 ## One-time Pi setup: live camera feed
 
-Optional: a live webcam feed shown alongside the slideshow. songarooni
-itself launches and supervises both pieces — mediamtx (the streaming
-server) and ffmpeg (the webcam publisher) — the same way it already
-supervises the kiosk browser, so there's nothing to add to `start.sh` or
-systemd. If either is missing, crashes, or the webcam is unplugged, the
-rest of the slideshow is unaffected; songarooni just keeps retrying in the
+Optional: a live camera feed shown alongside the slideshow, from either a
+USB webcam or an RTSP IP camera (e.g. a TP-Link Tapo C113) — pick one of
+the two setups below. Either way, songarooni itself launches and
+supervises every subprocess involved the same way it already supervises
+the kiosk browser, so there's nothing to add to `start.sh` or systemd. If
+a subprocess is missing, crashes, or the camera is unreachable, the rest
+of the slideshow is unaffected; songarooni just keeps retrying in the
 background.
 
-1. **Install ffmpeg and mediamtx** (once per Pi):
-   ```bash
-   ./scripts/install-camera-deps.sh
-   ```
-   This pins a specific mediamtx version — check
-   [github.com/bluenviron/mediamtx/releases](https://github.com/bluenviron/mediamtx/releases)
-   and bump `MEDIAMTX_VERSION` in the script if you want a newer one.
+**Install ffmpeg and mediamtx first** (once per Pi, needed for either
+setup — a USB webcam needs both, an RTSP camera only needs mediamtx but
+there's no harm installing ffmpeg too):
+```bash
+./scripts/install-camera-deps.sh
+```
+This pins a specific mediamtx version — check
+[github.com/bluenviron/mediamtx/releases](https://github.com/bluenviron/mediamtx/releases)
+and bump `MEDIAMTX_VERSION` in the script if you want a newer one.
 
-2. **Find the webcam's device path**:
+### Option A: USB webcam
+
+1. **Find the webcam's device path**:
    ```bash
    ls /dev/video*          # or: v4l2-ctl --list-devices
    ```
 
-3. **Set `camera_device`** in `config.prod.yaml` to that path (e.g.
-   `/dev/video0`). Leaving it unset/empty disables the feature entirely —
-   no subprocesses are launched at all.
+2. **Set `camera_device`** in `config.prod.yaml` to that path (e.g.
+   `/dev/video0`).
 
-4. **Deploy and run** as usual (`make deploy` + `./start.sh`) — no extra
+3. **Deploy and run** as usual (`make deploy` + `./start.sh`) — no extra
    steps.
+
+### Option B: RTSP IP camera (e.g. TP-Link Tapo C113)
+
+An IP camera does its own H.264 encoding onboard, so mediamtx pulls the
+stream directly — no ffmpeg involved at all, which matters on a Pi 3,
+where software-encoding a USB webcam's raw frames is the main source of
+latency and CPU contention with the kiosk browser.
+
+1. **Enable RTSP in the Tapo app**: Camera Settings → Advanced Settings →
+   Camera Account. This creates a *local* RTSP username/password — separate
+   from your TP-Link cloud login, and the one you actually use below.
+
+2. **Give the camera a stable LAN IP** — a DHCP reservation on your router,
+   or a static IP set in the Tapo app's network settings — so the RTSP URL
+   below doesn't silently break when the camera's address changes.
+
+3. **Test the stream directly** before wiring it into songarooni:
+   ```bash
+   ffplay "rtsp://<cam-user>:<cam-pass>@<camera-ip>:554/stream1"
+   ```
+   `stream1` is the full HD feed; `stream2` is lower-resolution/bitrate —
+   worth trying on a Pi 3 over WiFi if `stream1` struggles.
+
+4. **Set `camera_rtsp_url`** in `config.prod.yaml` to that same URL, and
+   leave `camera_device` unset (if both are set, `camera_rtsp_url` wins —
+   songarooni logs that this happened). This URL contains a password, so
+   it must only ever go in `config.prod.yaml` (gitignored) — never the
+   committed `config.yaml`.
+
+5. **Deploy and run** as usual (`make deploy` + `./start.sh`) — no extra
+   steps.
+
+Leaving both `camera_device` and `camera_rtsp_url` unset/empty disables
+the live camera feature entirely — no subprocesses are launched at all.
 
 ## Venue display: kiosk browser
 
