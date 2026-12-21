@@ -190,7 +190,6 @@ func (f *Feature) GetFeatureItemsByFormula(dataDir string) error {
 func (f *Feature) GetFeatureItems(defaultLength time.Duration) error {
 	// live video
 	if f.Category == "live video" {
-		fmt.Println(f.HoldDuration)
 		f.FeatureItems = append(f.FeatureItems, FeatureItem{
 			Path:   f.Dir,
 			Length: f.HoldDuration,
