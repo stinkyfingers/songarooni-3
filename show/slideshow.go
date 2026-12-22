@@ -16,8 +16,11 @@ import (
 	"songarooni/data"
 )
 
-//go:embed bkgd.jpg
+//go:embed web/bkgd.jpg
 var embeddedBkgd []byte
+
+//go:embed web/ChadTV.png
+var embeddedChadTV []byte
 
 // cameraProxyTarget is mediamtx's own default WebRTC port. Proxying /cam/
 // through the show server (rather than having the page's iframe hit this
@@ -160,6 +163,7 @@ func (s *Slideshow) Run(ctx context.Context) (func(context.Context) error, error
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /bkgd.jpg", s.handleBkgd)
+	mux.HandleFunc("GET /ChadTV.png", s.handleChadTV)
 	mux.HandleFunc("GET /images/", s.handleImages)
 	mux.HandleFunc("GET /featureItem", s.sseFeatureItemHandler)
 	mux.HandleFunc("GET /feature", s.sseFeatureHandler)
@@ -285,4 +289,9 @@ func (s *Slideshow) handleImages(w http.ResponseWriter, r *http.Request) {
 func (s *Slideshow) handleBkgd(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "image/jpeg")
 	_, _ = w.Write(embeddedBkgd)
+}
+
+func (s *Slideshow) handleChadTV(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "image/png")
+	_, _ = w.Write(embeddedChadTV)
 }

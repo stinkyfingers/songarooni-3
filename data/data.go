@@ -101,13 +101,13 @@ func LoadJSON(filename, dataDir string, defaultLength time.Duration) (*Data, err
 
 // GetCategoryFrequencyForFeature returns the category_config frequency for a feature, falling back to the category's frequency
 func (d *Data) GetCategoryFrequencyForFeature(featureID int, category string) int {
-	var featureCategoryFrequency int
+	var featureCategoryFrequency *int
 	var categoryFrequency int
 	for _, feature := range d.Features {
 		if feature.ID == featureID {
 			for _, featureCategory := range feature.CategoryConfigs {
 				if featureCategory.Category == category {
-					featureCategoryFrequency = featureCategory.Frequency
+					featureCategoryFrequency = &featureCategory.Frequency
 				}
 			}
 		}
@@ -115,8 +115,8 @@ func (d *Data) GetCategoryFrequencyForFeature(featureID int, category string) in
 			categoryFrequency = feature.Frequency
 		}
 	}
-	if featureCategoryFrequency > 0 {
-		return featureCategoryFrequency
+	if featureCategoryFrequency != nil {
+		return *featureCategoryFrequency
 	}
 	return categoryFrequency
 }
@@ -188,8 +188,8 @@ func (f *Feature) GetFeatureItemsByFormula(dataDir string) error {
 }
 
 func (f *Feature) GetFeatureItems(defaultLength time.Duration) error {
-	// live video
-	if f.Category == "live video" {
+	// live_video category stuff
+	if f.Category == "live_video" {
 		f.FeatureItems = append(f.FeatureItems, FeatureItem{
 			Path:   f.Dir,
 			Length: f.HoldDuration,

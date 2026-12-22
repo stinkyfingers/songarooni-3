@@ -46,3 +46,11 @@ html, body {
 iframe.slide {
   border: 0;
 }
+
+.chadtv {
+  position: absolute;
+  bottom: 5%;
+  left: 2%;
+  width: 200px;
+  height: auto;
+}
