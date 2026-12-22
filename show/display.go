@@ -24,6 +24,12 @@ const videoFadePadding = 3 * time.Second
 // POST /advance before giving up and moving on anyway.
 const maxRevealWait = 10 * time.Second
 
+// liveVideoPath is the sentinel FeatureItem.Path for the live camera
+// feed — set via data.Feature's "live video" category (see
+// data/data.go's GetFeatureItems) and relied on by show/web/app.js's own
+// LIVE_VIDEO_PATH constant. Kept in sync with both by convention.
+const liveVideoPath = "live_video"
+
 // Show implements state.Display: it looks up id's already-resolved slide
 // deck (see LoadJSON/GetFeatureItems) and starts cycling it, pushing each
 // slide's URL to every connected SSE client.
@@ -111,8 +117,16 @@ func (s *Slideshow) displayData(ctx context.Context, featureItem data.FeatureIte
 	default:
 	}
 
+	var cameraFailed <-chan struct{}
+	if featureItem.Path == liveVideoPath {
+		cameraFailed = cameraNeverReady(ctx)
+	}
+
 	select {
 	case <-s.advanceChan:
+	case <-cameraFailed:
+		log.Println("display: live video never became available on mediamtx; advancing early")
+		return false
 	case <-time.After(maxRevealWait):
 		log.Printf("display: %s never acknowledged within %s; advancing anyway", featureItem.Path, maxRevealWait)
 	case <-ctx.Done():

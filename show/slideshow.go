@@ -27,6 +27,89 @@ var embeddedBkgd []byte
 // with no camera-specific code needed in the slideshow itself.
 var cameraProxyTarget = &url.URL{Scheme: "http", Host: "localhost:8889"}
 
+// mediamtxAPIAddr is mediamtx's own status API (enabled via MTX_API=yes —
+// see camera/camera.go's mediamtxEnv), used by mediamtxPathReady to ask
+// mediamtx directly whether the camera is actually live, rather than
+// guessing from the browser side.
+const mediamtxAPIAddr = "http://localhost:9997"
+
+// mediamtxReadyCheckTimeout bounds each individual readiness poll so a
+// slow/hung API call can't itself stall cameraNeverReady's own 5s grace
+// window.
+const mediamtxReadyCheckTimeout = 2 * time.Second
+
+// mediamtxPathReady asks mediamtx's own status API whether the "cam" path
+// currently has a live source. ok is false for any network/decode error —
+// callers should treat that as "couldn't tell," not as a confirmed
+// failure; see cameraNeverReady.
+func mediamtxPathReady(ctx context.Context) (ready bool, ok bool) {
+	ctx, cancel := context.WithTimeout(ctx, mediamtxReadyCheckTimeout)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, mediamtxAPIAddr+"/v3/paths/get/cam", nil)
+	if err != nil {
+		return false, false
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return false, false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return false, false
+	}
+
+	var body struct {
+		Ready bool `json:"ready"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		return false, false
+	}
+	return body.Ready, true
+}
+
+// cameraNeverReadyGrace is how long cameraNeverReady waits — confirming
+// mediamtx never reports the camera ready — before giving up on a
+// live_video item early. Comfortably under the ~1-3s real-world WebRTC
+// negotiation time seen when a camera does work, and well under
+// maxRevealWait (10s), the existing backstop this supplements rather than
+// replaces.
+const cameraNeverReadyGrace = 3 * time.Second
+const cameraReadyPollInterval = 500 * time.Millisecond
+
+// cameraNeverReady polls mediamtx's readiness every cameraReadyPollInterval
+// and sends once on the returned channel only if the camera is never
+// confirmed ready within cameraNeverReadyGrace — including the case where
+// mediamtx's API can't be reached at all (e.g. the camera feature isn't
+// configured, or mediamtx is mid-restart), since there's equally no point
+// waiting out the full maxRevealWait in either case. If the camera does
+// become ready, the goroutine simply returns without signaling anything,
+// leaving the existing browser-driven /advance path to take it from
+// there exactly as it does today. The channel is buffered so this send
+// never blocks/leaks even if displayData has already moved on via
+// another select case.
+func cameraNeverReady(ctx context.Context) <-chan struct{} {
+	out := make(chan struct{}, 1)
+	go func() {
+		deadline := time.Now().Add(cameraNeverReadyGrace)
+		for {
+			if ready, ok := mediamtxPathReady(ctx); ok && ready {
+				return
+			}
+			if time.Now().After(deadline) {
+				out <- struct{}{}
+				return
+			}
+			select {
+			case <-time.After(cameraReadyPollInterval):
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	return out
+}
+
 // Slideshow serves the kiosk page over HTTP.
 type Slideshow struct {
 	showPort  int

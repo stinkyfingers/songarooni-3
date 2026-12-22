@@ -108,8 +108,12 @@ func (c *Camera) Run(ctx context.Context) (func(context.Context) error, error) {
 // auto-retries every ~2s whenever no stream is available, which floods
 // the log with routine session churn. "warn" still surfaces real
 // failures (e.g. the RTSP source being unreachable, logged at "error").
+//
+// MTX_API=yes turns on mediamtx's own status API (default :9997) — see
+// show/slideshow.go's mediamtxPathReady, which polls it to detect a dead
+// camera far faster and more reliably than guessing from the browser side.
 func mediamtxEnv(source string) []string {
-	return append(os.Environ(), "MTX_PATHS_CAM_SOURCE="+source, "MTX_LOGLEVEL=warn")
+	return append(os.Environ(), "MTX_PATHS_CAM_SOURCE="+source, "MTX_LOGLEVEL=warn", "MTX_API=yes")
 }
 
 // supervise runs name in an infinite restart loop: start it, wait for exit,
