@@ -66,11 +66,9 @@ func (c *Camera) Run(ctx context.Context) (func(context.Context) error, error) {
 	var wg sync.WaitGroup
 
 	if c.rtspURL != "" {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			supervise(ctx, "mediamtx", []string{"mediamtx"}, mediamtxEnv(c.rtspURL))
-		}()
+		})
 	} else {
 		ffmpegCmd, err := resolveFFmpegCommand(c.device)
 		if err != nil {
@@ -102,8 +100,16 @@ func (c *Camera) Run(ctx context.Context) (func(context.Context) error, error) {
 // path) or a full RTSP URL (mediamtx pulls directly, IP-camera path);
 // everything else keeps mediamtx's own defaults (RTSP :8554, WebRTC
 // :8889).
+//
+// logLevel is "warn" rather than mediamtx's own "info" default: mediamtx's
+// stdout/stderr is piped straight into songarooni's shared log (see
+// supervise below), and at "info" every single WebRTC viewer
+// connect/disconnect gets logged — the kiosk page's own camera iframe
+// auto-retries every ~2s whenever no stream is available, which floods
+// the log with routine session churn. "warn" still surfaces real
+// failures (e.g. the RTSP source being unreachable, logged at "error").
 func mediamtxEnv(source string) []string {
-	return append(os.Environ(), "MTX_PATHS_CAM_SOURCE="+source)
+	return append(os.Environ(), "MTX_PATHS_CAM_SOURCE="+source, "MTX_LOGLEVEL=warn")
 }
 
 // supervise runs name in an infinite restart loop: start it, wait for exit,
