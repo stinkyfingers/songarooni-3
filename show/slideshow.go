@@ -84,13 +84,9 @@ func (s *Slideshow) Run(ctx context.Context) (func(context.Context) error, error
 	// mediamtx's WebRTC (WHEP) page needs more than GET here — it POSTs its
 	// SDP offer to /cam/whep and may PATCH/DELETE for ICE trickle/session
 	// teardown — so each method it uses gets its own explicit pattern.
-	// (A single method-less "/cam/" pattern won't register at all: Go's
-	// ServeMux panics on "GET /" vs "/cam/" as an unresolvable conflict —
-	// neither is more specific than the other once both path and method
-	// are considered — so per-method patterns are required, not optional.)
-	camProxy := httputil.NewSingleHostReverseProxy(cameraProxyTarget)
+	// (A single method-less "/cam/" pattern is overided by "/".
 	for _, method := range []string{"GET", "POST", "PATCH", "DELETE", "OPTIONS"} {
-		mux.Handle(method+" /cam/", camProxy)
+		mux.Handle(method+" /cam/", s.LiveCameraHandler())
 	}
 	mux.Handle("GET /", http.FileServerFS(webAssets)) // index.html, app.js, styles.css
 
@@ -103,6 +99,26 @@ func (s *Slideshow) Run(ctx context.Context) (func(context.Context) error, error
 		}
 	}()
 	return shutdown, nil
+}
+
+// LiveCameraHandler returns a reverse proxy to mediamtx's WebRTC port, which
+// is where the kiosk page's iframe connects to get the live camera feed. The
+// proxy keeps the kiosk page same-origin and root-relative, and means a
+// camera that's down/not installed just yields a 502 here — already handled
+// by app.js's generic iframe onerror path, with no camera-specific code
+// needed in the slideshow itself.
+func (s *Slideshow) LiveCameraHandler() http.Handler {
+	proxy := &httputil.ReverseProxy{
+		Rewrite: func(r *httputil.ProxyRequest) {
+			r.SetURL(cameraProxyTarget)
+			r.Out.Host = r.In.Host
+		},
+	}
+	proxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
+		log.Printf("error proxying camera request %s %s: %v", r.Method, r.URL.Path, err)
+		http.Error(w, "camera unavailable", http.StatusBadGateway)
+	}
+	return proxy
 }
 
 // handleAdvance is the browser's "I actually revealed the current slide"
