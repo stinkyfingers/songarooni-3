@@ -41,7 +41,7 @@ test:
 deploy: build-pi
 	rsync -av \
 		$(DIST)/$(BINARY) data.json \
-		scripts/start.sh scripts/songarooni.desktop \
+		scripts/start.sh scripts/songarooni.desktop scripts/install-camera-deps.sh \
 		$(HOST):$(REMOTE_DIR)
 	rsync -av config.prod.yaml $(HOST):$(REMOTE_DIR)config.yaml
 

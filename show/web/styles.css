@@ -42,3 +42,15 @@ html, body {
     transition: opacity 1000ms;
     opacity: 0;
 }
+
+iframe.slide {
+  border: 0;
+}
+
+.chadtv {
+  position: absolute;
+  bottom: 5%;
+  left: 2%;
+  width: 200px;
+  height: auto;
+}
