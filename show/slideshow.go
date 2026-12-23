@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"songarooni/config"
 	"songarooni/data"
 )
 
@@ -144,14 +145,14 @@ type Slideshow struct {
 // reaches the main server at the same hostname it reaches this one at,
 // just a different port, so only the port number needs to travel to the
 // page, not a full URL.
-func New(showPort int, parentDir string, featureData *data.Data, defaultLength time.Duration, controlPanelPort int, cameraNames []string) *Slideshow {
+func New(cfg config.Config, featureData *data.Data) *Slideshow {
 	return &Slideshow{
-		showPort:         showPort,
-		parentDir:        parentDir,
+		showPort:         cfg.ShowPort,
+		parentDir:        cfg.MediaDir,
 		data:             featureData,
-		defaultLength:    defaultLength,
-		controlPanelPort: controlPanelPort,
-		cameraNames:      cameraNames,
+		defaultLength:    cfg.SlideIntervalSeconds,
+		controlPanelPort: cfg.ControlPanelPort,
+		cameraNames:      cfg.CameraNames(),
 		featureItemChan:  make(chan data.FeatureItem),
 		featureChan:      make(chan data.Feature),
 		advanceChan:      make(chan struct{}, 1),

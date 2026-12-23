@@ -203,16 +203,6 @@ songarooni logs that this happened). Leaving `cameras:` empty/unset
 disables the live camera feature entirely — no subprocesses are launched
 at all.
 
-### Adding a USB webcam
-
-1. **Find its device path**:
-   ```bash
-   ls /dev/video*          # or: v4l2-ctl --list-devices
-   ```
-2. Add an entry under `cameras:` in `config.prod.yaml` with that `device`.
-3. **Deploy and run** as usual (`make deploy` + `./start.sh`) — no extra
-   steps.
-
 ### Adding an RTSP IP camera (e.g. TP-Link Tapo C113)
 
 An IP camera does its own H.264 encoding onboard, so mediamtx pulls the

@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"songarooni/config"
 )
 
 func TestHandleImagesServesFromParentDir(t *testing.T) {
@@ -16,7 +18,7 @@ func TestHandleImagesServesFromParentDir(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(parentDir, "song-one", "1.png"), []byte("fake"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	s := New(0, parentDir, nil, 0, 8080, nil)
+	s := New(config.Config{MediaDir: parentDir, ControlPanelPort: 8080}, nil)
 	req := httptest.NewRequest("GET", "/images/song-one/1.png", nil)
 	w := httptest.NewRecorder()
 	s.handleImages(w, req)

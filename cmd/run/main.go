@@ -11,10 +11,10 @@ import (
 	"syscall"
 	"time"
 
-	"songarooni/camera"
 	"songarooni/config"
 	"songarooni/control_panel"
 	"songarooni/data"
+	"songarooni/live_video"
 	"songarooni/pedal"
 	"songarooni/show"
 	"songarooni/state"
@@ -56,18 +56,14 @@ func main() {
 	log.SetFlags(log.LstdFlags | log.Lmicroseconds)
 
 	// data
-	cameraNames := make([]string, len(cfg.Cameras))
-	for i, cam := range cfg.Cameras {
-		cameraNames[i] = cam.Name
-	}
-	featureData, err := data.LoadJSON(cfg.DataFile, cfg.MediaDir, cfg.SlideIntervalSeconds, cameraNames)
+	featureData, err := data.LoadJSON(cfg)
 	if err != nil {
 		log.Fatalf("data file invalid, refusing to start:\n%v", err)
 	}
 	log.Printf("loaded %d songs from %s", len(featureData.Features), cfg.DataFile)
 
 	// show
-	showRunner := show.New(cfg.ShowPort, cfg.MediaDir, featureData, cfg.SlideIntervalSeconds, cfg.ControlPanelPort, cameraNames)
+	showRunner := show.New(cfg, featureData)
 	showShutdown, err := showRunner.Run(ctx)
 	if err != nil {
 		log.Fatal("error running show", err)
@@ -97,8 +93,8 @@ func main() {
 	// camera (live video feed) — best-effort: unlike the subsystems above,
 	// a failure here must never be fatal, since the webcam/ffmpeg/mediamtx
 	// are all optional and the slideshow must keep running without them.
-	cam := camera.New(cfg.Cameras)
-	cameraShutdown, err := cam.Run(ctx)
+	cameras := live_video.New(cfg.Cameras)
+	cameraShutdown, err := cameras.Run(ctx)
 	if err != nil {
 		log.Println("error starting camera:", err)
 	}

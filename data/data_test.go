@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"songarooni/config"
 )
 
 func writeFile(t *testing.T, path string, contents string) {
@@ -90,7 +92,7 @@ func TestLoadJSONKeepsStructuralCategoryRowsEvenWhenDirectoryMissing(t *testing.
 	writeFile(t, songsFile, `[{"id": 2, "title": "Candid", "slides": "candid", "category": "candid"}]`)
 	// Deliberately no media/candid directory created at all.
 
-	catalog, err := LoadJSON(songsFile, slideDir, 0, nil)
+	catalog, err := LoadJSON(config.Config{DataFile: songsFile, MediaDir: slideDir})
 	if err != nil {
 		t.Fatalf("LoadJSON: %v", err)
 	}
@@ -108,7 +110,7 @@ func TestLoadJSONDropsBrokenPlainSongWithoutIncludeEmptySongs(t *testing.T) {
 	songsFile := filepath.Join(root, "songs.json")
 	writeFile(t, songsFile, `[{"id": 1, "title": "Real Song", "slides": "real-song", "tempo": 120}]`)
 
-	catalog, err := LoadJSON(songsFile, slideDir, 0, nil)
+	catalog, err := LoadJSON(config.Config{DataFile: songsFile, MediaDir: slideDir})
 	if err != nil {
 		t.Fatalf("LoadJSON: %v", err)
 	}
