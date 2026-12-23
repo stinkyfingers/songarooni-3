@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
-	"strings"
 	"sync"
 	"time"
 
@@ -24,10 +23,11 @@ var embeddedBkgd []byte
 //go:embed web/ChadTV.png
 var embeddedChadTV []byte
 
-// cameraProxyTarget is mediamtx's own default WebRTC port. Proxying /cam/
-// through the show server (rather than having the page's iframe hit this
-// port directly) keeps every URL on the slideshow page same-origin and
-// root-relative, and means a camera that's down/not installed just yields
+// cameraProxyTarget is mediamtx's own default WebRTC port. Proxying each
+// camera's own path through the show server (rather than having the
+// page's iframe hit this port directly) keeps every URL on the slideshow
+// page same-origin and root-relative, and means a camera that's down/not
+// installed just yields
 // a 502 here — already handled by app.js's generic iframe onerror path,
 // with no camera-specific code needed in the slideshow itself.
 var cameraProxyTarget = &url.URL{Scheme: "http", Host: "localhost:8889"}
@@ -174,25 +174,15 @@ func (s *Slideshow) Run(ctx context.Context) (func(context.Context) error, error
 	mux.HandleFunc("GET /feature", s.sseFeatureHandler)
 	mux.HandleFunc("POST /advance", s.handleAdvance)
 	// mediamtx's WebRTC (WHEP) page needs more than GET here — it POSTs its
-	// SDP offer to /cam/<name>/whep and may PATCH/DELETE for ICE
+	// SDP offer to /<name>/whep and may PATCH/DELETE for ICE
 	// trickle/session teardown — so each method it uses gets its own
-	// explicit pattern. (A single method-less "/cam/" pattern is overided
-	// by "/".
-	methods := []string{"GET", "POST", "PATCH", "DELETE", "OPTIONS"}
-	for _, method := range methods {
-		mux.Handle(method+" /cam/", s.LiveCameraHandler())
-	}
-	// mediamtx's own WHEP session Location header is root-relative to
-	// mediamtx's own path name (e.g. "/bob/whep/<id>"), not our "/cam/"
-	// URL namespace — mediamtx has no idea we prefix things that way. The
-	// browser's WHEP client follows that header directly, so every
-	// configured camera's bare name (no "/cam" prefix) needs its own
-	// route too, proxying straight through with no rewrite (see
-	// LiveCameraHandler's Rewrite: it only strips "/cam" when present).
-	// This is why a single camera literally named "cam" never showed this
-	// bug — its bare name and its "/cam/" URL prefix were the same string.
+	// explicit pattern, for every configured camera's own bare name
+	// (no shared prefix: mediamtx's own WHEP session Location header is
+	// root-relative to its own path name, e.g. "/bob/whep/<id>", so the
+	// browser's WHEP client always addresses a camera by its bare name,
+	// never through some namespace we invent on top of it).
 	for _, name := range s.cameraNames {
-		for _, method := range methods {
+		for _, method := range []string{"GET", "POST", "PATCH", "DELETE", "OPTIONS"} {
 			mux.Handle(method+" /"+name+"/", s.LiveCameraHandler())
 		}
 	}
@@ -210,24 +200,18 @@ func (s *Slideshow) Run(ctx context.Context) (func(context.Context) error, error
 }
 
 // LiveCameraHandler returns a reverse proxy to mediamtx's WebRTC port, which
-// is where the kiosk page's iframe connects to get the live camera feed. The
-// proxy keeps the kiosk page same-origin and root-relative, and means a
-// camera that's down/not installed just yields a 502 here — already handled
-// by app.js's generic iframe onerror path, with no camera-specific code
-// needed in the slideshow itself.
-//
-// Our own URL namespace groups every camera under "/cam/" (e.g.
-// "/cam/front/whep"), but mediamtx's own namespace is flat, one path per
-// camera name with no shared prefix (e.g. "/front/whep") — so the "/cam"
-// prefix is stripped before forwarding. With a single camera literally
-// named "cam" this would be a no-op (our prefix happens to equal
-// mediamtx's path name), which is why no rewrite was needed before
-// multiple cameras existed.
+// is where the kiosk page's iframe connects to get the live camera feed —
+// addressed by that camera's own bare name (e.g. "/front/"), matching
+// mediamtx's own flat per-camera-name path exactly, so no path rewriting is
+// needed. The proxy keeps the kiosk page same-origin and root-relative, and
+// means a camera that's down/not installed just yields a 502 here — already
+// handled by app.js's generic iframe onerror path, with no camera-specific
+// code needed in the slideshow itself.
 func (s *Slideshow) LiveCameraHandler() http.Handler {
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(r *httputil.ProxyRequest) {
 			r.SetURL(cameraProxyTarget)
-			r.Out.URL.Path = strings.TrimPrefix(r.In.URL.Path, "/cam")
+			r.Out.URL.Path = r.In.URL.Path // identity: our URL namespace IS mediamtx's own path namespace now
 			r.Out.Host = r.In.Host
 		},
 	}

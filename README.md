@@ -196,7 +196,7 @@ cameras:
     rtsp_url: rtsp://user:pass@192.168.1.60:554/stream1   # RTSP IP camera
 ```
 `name` must be a short alnum/underscore identifier (e.g. `front`, `stage`)
-— it's used as both the camera's URL segment (`/cam/<name>/`) and its
+— it's used as both the camera's URL segment (`/<name>/`) and its
 mediamtx path name, so keep it simple. Each entry is `device` *or*
 `rtsp_url`, never both (if somehow both are set, `rtsp_url` wins —
 songarooni logs that this happened). Leaving `cameras:` empty/unset
