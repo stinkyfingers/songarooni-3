@@ -5,12 +5,19 @@
   var activeLayer = 0;
   var videoSuffixes = [".mp4"];
   var overlay = document.getElementById("overlay");
-  var LIVE_VIDEO_PATH = "live_video";
-  // same-origin; the show server reverse-proxies this to mediamtx.
-  // controls=false drops mediamtx's native play/pause/volume bar — see
-  // its reader.js page source, which reads display options from these
-  // query params (defaulting controls to true otherwise).
-  var CAMERA_URL = "/cam/?controls=false";
+  // One or more cameras round-robin through this sentinel path, as
+  // "live_video:<camera-name>" (see data/data.go's GetFeatureItems and
+  // show/display.go's liveVideoPathPrefix, which both parse the same
+  // convention).
+  var LIVE_VIDEO_PATH_PREFIX = "live_video:";
+  // same-origin; the show server reverse-proxies /cam/<name>/ to that
+  // camera's own path on mediamtx. controls=false drops mediamtx's native
+  // play/pause/volume bar — see its reader.js page source, which reads
+  // display options from these query params (defaulting controls to true
+  // otherwise).
+  function cameraUrl(name) {
+    return "/cam/" + name + "/?controls=false";
+  }
 
   function isVideo(path) {
     return videoSuffixes.some(function (s) { return path.toLowerCase().endsWith(s); });
@@ -22,10 +29,11 @@
   // feed — no separate styling needed.
   function makeLayerElement(featureItemData) {
     var el;
-    if (featureItemData.path === LIVE_VIDEO_PATH) {
+    if (featureItemData.path.startsWith(LIVE_VIDEO_PATH_PREFIX)) {
+      var cameraName = featureItemData.path.slice(LIVE_VIDEO_PATH_PREFIX.length);
       el = document.createElement("iframe");
       el.allow = "autoplay; fullscreen";
-      el.src = CAMERA_URL;
+      el.src = cameraUrl(cameraName);
     } else if (isVideo(featureItemData.path)) {
       el = document.createElement("video");
       // No autoplay: on slow hardware (the Pi, not a desktop), decoding can

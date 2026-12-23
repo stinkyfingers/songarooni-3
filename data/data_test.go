@@ -27,7 +27,7 @@ func TestGetFeatureItemsSkipsAppleDoubleSidecarFiles(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "song-one", "._1.jpg"), "AppleDouble metadata, not an image")
 
 	s := &Feature{Dir: "song-one", Path: filepath.Join(dir, "song-one")}
-	err := s.GetFeatureItems(0)
+	err := s.GetFeatureItems(0, nil)
 	if err != nil {
 		t.Fatalf("validateDataDir: %v", err)
 	}
@@ -42,7 +42,7 @@ func TestGetFeatureItemsErrorsWhenOnlyDotfilesPresent(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "song-one", "._1.jpg"), "")
 
 	s := &Feature{Dir: "song-one", Path: filepath.Join(dir, "song-one")}
-	if err := s.GetFeatureItems(0); err == nil {
+	if err := s.GetFeatureItems(0, nil); err == nil {
 		t.Fatal("expected an error when every entry is a dotfile")
 	}
 }
@@ -55,7 +55,7 @@ func TestGetFeatureItemsErrorsWhenOnlyDotfilesPresent(t *testing.T) {
 func TestGetFeatureItemsErrorsWhenDirectoryMissing(t *testing.T) {
 	dir := t.TempDir()
 	s := &Feature{Dir: "does-not-exist", Path: filepath.Join(dir, "does-not-exist")}
-	if err := s.GetFeatureItems(0); err == nil {
+	if err := s.GetFeatureItems(0, nil); err == nil {
 		t.Fatal("expected an error for a missing slide directory")
 	}
 }
@@ -71,7 +71,7 @@ func TestGetFeatureItemsErrorsWhenDirectoryEmpty(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := &Feature{Dir: "empty-song", Path: filepath.Join(dir, "empty-song")}
-	if err := s.GetFeatureItems(0); err == nil {
+	if err := s.GetFeatureItems(0, nil); err == nil {
 		t.Fatal("expected an error for a directory with no supported files")
 	}
 }
@@ -90,7 +90,7 @@ func TestLoadJSONKeepsStructuralCategoryRowsEvenWhenDirectoryMissing(t *testing.
 	writeFile(t, songsFile, `[{"id": 2, "title": "Candid", "slides": "candid", "category": "candid"}]`)
 	// Deliberately no media/candid directory created at all.
 
-	catalog, err := LoadJSON(songsFile, slideDir, 0)
+	catalog, err := LoadJSON(songsFile, slideDir, 0, nil)
 	if err != nil {
 		t.Fatalf("LoadJSON: %v", err)
 	}
@@ -108,7 +108,7 @@ func TestLoadJSONDropsBrokenPlainSongWithoutIncludeEmptySongs(t *testing.T) {
 	songsFile := filepath.Join(root, "songs.json")
 	writeFile(t, songsFile, `[{"id": 1, "title": "Real Song", "slides": "real-song", "tempo": 120}]`)
 
-	catalog, err := LoadJSON(songsFile, slideDir, 0)
+	catalog, err := LoadJSON(songsFile, slideDir, 0, nil)
 	if err != nil {
 		t.Fatalf("LoadJSON: %v", err)
 	}

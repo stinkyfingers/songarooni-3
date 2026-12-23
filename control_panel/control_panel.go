@@ -190,7 +190,7 @@ func handleCandidUpload(w http.ResponseWriter, r *http.Request, slideDir string,
 	features := controller.Data()
 	for i, feature := range features {
 		if feature.Category == "candid" {
-			err := features[i].GetFeatureItems(controller.Config.SlideIntervalSeconds)
+			err := features[i].GetFeatureItems(controller.Config.SlideIntervalSeconds, nil) // candid only; never reaches the live_video branch that needs camera names
 			if err != nil {
 				writeError(w, http.StatusInternalServerError, err)
 				return

@@ -163,20 +163,22 @@ The default GPU memory split (as little as 76M on some Raspberry Pi OS images) i
 - **Thermal throttling**: `vcgencmd measure_temp` and `vcgencmd get_throttled`. Decoding the latter: bit `0x4` means *currently* throttled, `0x2` means frequency *currently* capped — both low/0 is good; `0x20000`/`0x40000` etc. mean capping/throttling happened *at some point since boot*, historical only. Sustained video decode generates real heat; if temps are consistently near 80°C, a heatsink/fan is worth adding.
 - **Video encoding**: an oversized or high-profile H.264 encode can silently fall back to slow software decoding even with hardware decode available. Re-encoding at a resolution matching the actual display, Baseline or Main profile, moderate bitrate, is usually the single biggest win for a Pi 3/4-class board.
 
-## One-time Pi setup: live camera feed
+## One-time Pi setup: live camera feed(s)
 
-Optional: a live camera feed shown alongside the slideshow, from either a
-USB webcam or an RTSP IP camera (e.g. a TP-Link Tapo C113) — pick one of
-the two setups below. Either way, songarooni itself launches and
-supervises every subprocess involved the same way it already supervises
-the kiosk browser, so there's nothing to add to `start.sh` or systemd. If
-a subprocess is missing, crashes, or the camera is unreachable, the rest
-of the slideshow is unaffected; songarooni just keeps retrying in the
-background.
+Optional: one or more live camera feeds shown alongside the slideshow,
+each either a USB webcam or an RTSP IP camera (e.g. a TP-Link Tapo C113)
+— mix and match freely. With more than one, they round-robin through the
+show's "live_video" category one at a time, the same way other rotating
+categories (e.g. candid photos) already cycle. Either way, songarooni
+itself launches and supervises every subprocess involved the same way it
+already supervises the kiosk browser, so there's nothing to add to
+`start.sh` or systemd. If a subprocess is missing, crashes, or a camera is
+unreachable, the rest of the slideshow is unaffected — that camera's turn
+is just skipped quickly and the rotation moves on to the next one.
 
-**Install ffmpeg and mediamtx first** (once per Pi, needed for either
-setup — a USB webcam needs both, an RTSP camera only needs mediamtx but
-there's no harm installing ffmpeg too):
+**Install ffmpeg and mediamtx first** (once per Pi, needed for either kind
+of camera — a USB webcam needs both, an RTSP camera only needs mediamtx
+but there's no harm installing ffmpeg too):
 ```bash
 ./scripts/install-camera-deps.sh
 ```
@@ -184,25 +186,39 @@ This pins a specific mediamtx version — check
 [github.com/bluenviron/mediamtx/releases](https://github.com/bluenviron/mediamtx/releases)
 and bump `MEDIAMTX_VERSION` in the script if you want a newer one.
 
-### Option A: USB webcam
+**Config shape**: `config.prod.yaml` takes a `cameras:` list, one entry per
+camera:
+```yaml
+cameras:
+  - name: front
+    device: /dev/video0                                   # USB webcam, OR:
+  - name: stage
+    rtsp_url: rtsp://user:pass@192.168.1.60:554/stream1   # RTSP IP camera
+```
+`name` must be a short alnum/underscore identifier (e.g. `front`, `stage`)
+— it's used as both the camera's URL segment (`/cam/<name>/`) and its
+mediamtx path name, so keep it simple. Each entry is `device` *or*
+`rtsp_url`, never both (if somehow both are set, `rtsp_url` wins —
+songarooni logs that this happened). Leaving `cameras:` empty/unset
+disables the live camera feature entirely — no subprocesses are launched
+at all.
 
-1. **Find the webcam's device path**:
+### Adding a USB webcam
+
+1. **Find its device path**:
    ```bash
    ls /dev/video*          # or: v4l2-ctl --list-devices
    ```
-
-2. **Set `camera_device`** in `config.prod.yaml` to that path (e.g.
-   `/dev/video0`).
-
+2. Add an entry under `cameras:` in `config.prod.yaml` with that `device`.
 3. **Deploy and run** as usual (`make deploy` + `./start.sh`) — no extra
    steps.
 
-### Option B: RTSP IP camera (e.g. TP-Link Tapo C113)
+### Adding an RTSP IP camera (e.g. TP-Link Tapo C113)
 
 An IP camera does its own H.264 encoding onboard, so mediamtx pulls the
-stream directly — no ffmpeg involved at all, which matters on a Pi 3,
-where software-encoding a USB webcam's raw frames is the main source of
-latency and CPU contention with the kiosk browser.
+stream directly — no ffmpeg involved at all for that camera, which
+matters on a Pi 3, where software-encoding a USB webcam's raw frames is
+the main source of latency and CPU contention with the kiosk browser.
 
 1. **Enable RTSP in the Tapo app**: Camera Settings → Advanced Settings →
    Camera Account. This creates a *local* RTSP username/password — separate
@@ -219,17 +235,12 @@ latency and CPU contention with the kiosk browser.
    `stream1` is the full HD feed; `stream2` is lower-resolution/bitrate —
    worth trying on a Pi 3 over WiFi if `stream1` struggles.
 
-4. **Set `camera_rtsp_url`** in `config.prod.yaml` to that same URL, and
-   leave `camera_device` unset (if both are set, `camera_rtsp_url` wins —
-   songarooni logs that this happened). This URL contains a password, so
-   it must only ever go in `config.prod.yaml` (gitignored) — never the
-   committed `config.yaml`.
+4. Add an entry under `cameras:` in `config.prod.yaml` with that `rtsp_url`.
+   This URL contains a password, so it must only ever go in
+   `config.prod.yaml` (gitignored) — never the committed `config.yaml`.
 
 5. **Deploy and run** as usual (`make deploy` + `./start.sh`) — no extra
    steps.
-
-Leaving both `camera_device` and `camera_rtsp_url` unset/empty disables
-the live camera feature entirely — no subprocesses are launched at all.
 
 ## Venue display: kiosk browser
 

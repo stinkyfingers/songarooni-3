@@ -56,7 +56,7 @@ func NewData() *Data {
 	}
 }
 
-func LoadJSON(filename, dataDir string, defaultLength time.Duration) (*Data, error) {
+func LoadJSON(filename, dataDir string, defaultLength time.Duration, cameraNames []string) (*Data, error) {
 	file, err := os.Open(filename)
 	if err != nil {
 		return nil, err
@@ -82,7 +82,7 @@ func LoadJSON(filename, dataDir string, defaultLength time.Duration) (*Data, err
 		if feature.Formula != "" {
 			err = feature.GetFeatureItemsByFormula(dataDir)
 		} else {
-			err = feature.GetFeatureItems(defaultLength)
+			err = feature.GetFeatureItems(defaultLength, cameraNames)
 		}
 		if err != nil && !os.IsNotExist(err) {
 			// keep empty dirs
@@ -187,13 +187,21 @@ func (f *Feature) GetFeatureItemsByFormula(dataDir string) error {
 	return nil
 }
 
-func (f *Feature) GetFeatureItems(defaultLength time.Duration) error {
-	// live_video category stuff
+func (f *Feature) GetFeatureItems(defaultLength time.Duration, cameraNames []string) error {
+	// live_video category: one synthetic FeatureItem per configured camera,
+	// sentinel-pathed "live_video:<name>" (see show/display.go's
+	// liveVideoPathPrefix and show/web/app.js's LIVE_VIDEO_PATH_PREFIX,
+	// which both parse that same convention). The existing round-robin
+	// index (IncrementFeatureItemIndex, used by cycle() for every category)
+	// cycles through this list one camera at a time across repeated
+	// appearances — no new cycling logic needed here.
 	if f.Category == "live_video" {
-		f.FeatureItems = append(f.FeatureItems, FeatureItem{
-			Path:   f.Dir,
-			Length: f.HoldDuration,
-		})
+		for _, name := range cameraNames {
+			f.FeatureItems = append(f.FeatureItems, FeatureItem{
+				Path:   "live_video:" + name,
+				Length: f.HoldDuration,
+			})
+		}
 		return nil
 	}
 	// general slideshow stuff
