@@ -62,6 +62,14 @@ func (c *LiveVideo) Run(ctx context.Context) (func(context.Context) error, error
 		}
 		pathEnvName := strings.ToUpper(cam.Name)
 		mediamtxEnv = append(mediamtxEnv, fmt.Sprintf("MTX_PATHS_%s_SOURCE=%s", pathEnvName, cam.RTSPURL))
+		// mediamtx's default ("automatic") negotiates UDP when the camera
+		// offers it, which has no retransmission — any WiFi signal
+		// weakness/interference on the path to that specific camera shows
+		// up as dropped RTP packets and visible H.264 decode corruption
+		// (frame tearing/artifacts). Forcing TCP trades a little latency
+		// for reliable delivery, which matters far more for a venue
+		// display than the latency cost.
+		mediamtxEnv = append(mediamtxEnv, fmt.Sprintf("MTX_PATHS_%s_RTSPTRANSPORT=tcp", pathEnvName))
 	}
 
 	wg.Go(func() {
