@@ -3,6 +3,7 @@ package show
 import (
 	"context"
 	"log"
+	"strings"
 	"time"
 
 	"songarooni/data"
@@ -24,11 +25,13 @@ const videoFadePadding = 3 * time.Second
 // POST /advance before giving up and moving on anyway.
 const maxRevealWait = 10 * time.Second
 
-// liveVideoPath is the sentinel FeatureItem.Path for the live camera
-// feed — set via data.Feature's "live_video" category (see
-// data/data.go's GetFeatureItems) and relied on by show/web/app.js's own
-// LIVE_VIDEO_PATH constant. Kept in sync with both by convention.
-const liveVideoPath = "live_video"
+// liveVideoPathPrefix prefixes the sentinel FeatureItem.Path for every
+// live camera feed — data.Feature's "live_video" category builds one
+// "live_video:<camera-name>" item per configured camera (see
+// data/data.go's GetFeatureItems), and show/web/app.js's own
+// LIVE_VIDEO_PATH_PREFIX parses the same convention. Kept in sync across
+// both by convention.
+const liveVideoPathPrefix = "live_video:"
 
 // Show implements state.Display: it looks up id's already-resolved slide
 // deck (see LoadJSON/GetFeatureItems) and starts cycling it, pushing each
@@ -118,15 +121,23 @@ func (s *Slideshow) displayData(ctx context.Context, featureItem data.FeatureIte
 	}
 
 	var cameraFailed <-chan struct{}
-	if featureItem.Path == liveVideoPath {
-		cameraFailed = cameraNeverReady(ctx)
+	if cameraName, ok := strings.CutPrefix(featureItem.Path, liveVideoPathPrefix); ok {
+		cameraFailed = cameraNeverReady(ctx, cameraName)
 	}
 
 	select {
 	case <-s.advanceChan:
 	case <-cameraFailed:
-		log.Println("display: live_video never became available on mediamtx; advancing early")
-		return false
+		// Unlike the ctx.Done() cases below, this does NOT return false:
+		// a dead camera should still count as its turn in the round-robin
+		// (see data.Feature's "live_video" category) so the next camera
+		// gets a chance next time, rather than this same dead one being
+		// retried forever. Falling through still skips the dwell-wait
+		// below (no point waiting out HoldDuration on nothing), but the
+		// caller's normal success path — including
+		// IncrementFeatureItemIndex — still runs.
+		log.Printf("display: %s never became available on mediamtx; advancing early", featureItem.Path)
+		return true
 	case <-time.After(maxRevealWait):
 		log.Printf("display: %s never acknowledged within %s; advancing anyway", featureItem.Path, maxRevealWait)
 	case <-ctx.Done():

@@ -8,6 +8,7 @@ import (
 	"math/rand"
 	"os"
 	"path/filepath"
+	"songarooni/config"
 	"sort"
 	"strings"
 	"time"
@@ -56,8 +57,9 @@ func NewData() *Data {
 	}
 }
 
-func LoadJSON(filename, dataDir string, defaultLength time.Duration) (*Data, error) {
-	file, err := os.Open(filename)
+// func LoadJSON(filename, dataDir string, defaultLength time.Duration, cameraNames []string) (*Data, error) {
+func LoadJSON(cfg config.Config) (*Data, error) {
+	file, err := os.Open(cfg.DataFile)
 	if err != nil {
 		return nil, err
 	}
@@ -69,7 +71,7 @@ func LoadJSON(filename, dataDir string, defaultLength time.Duration) (*Data, err
 		return nil, err
 	}
 
-	err = data.PurgeCategory(dataDir, "candid")
+	err = data.PurgeCategory(cfg.MediaDir, "candid")
 	if err != nil {
 		return nil, err
 	}
@@ -77,15 +79,18 @@ func LoadJSON(filename, dataDir string, defaultLength time.Duration) (*Data, err
 	var filteredFeatures []Feature
 
 	for _, feature := range data.Features {
-		feature.Path = filepath.Join(dataDir, feature.Dir)
+		feature.Path = filepath.Join(cfg.MediaDir, feature.Dir)
 
 		if feature.Formula != "" {
-			err = feature.GetFeatureItemsByFormula(dataDir)
+			err = feature.GetFeatureItemsByFormula(cfg.MediaDir)
 		} else {
-			err = feature.GetFeatureItems(defaultLength)
+			err = feature.GetFeatureItems(cfg.SlideIntervalSeconds, cfg.CameraNames())
 		}
-		if err != nil && !os.IsNotExist(err) {
-			// keep empty dirs
+		if err != nil {
+			// GetFeatureItems already returns nil (not an error) for a
+			// structural category's missing/empty directory — a non-nil
+			// error here always means a real problem (or a plain song
+			// with no directory at all), so it's always dropped.
 			log.Printf("slide validation: %s: %s", feature.Title, err)
 			continue
 		}
@@ -187,13 +192,21 @@ func (f *Feature) GetFeatureItemsByFormula(dataDir string) error {
 	return nil
 }
 
-func (f *Feature) GetFeatureItems(defaultLength time.Duration) error {
-	// live_video category stuff
+func (f *Feature) GetFeatureItems(defaultLength time.Duration, cameraNames []string) error {
+	// live_video category: one synthetic FeatureItem per configured camera,
+	// sentinel-pathed "live_video:<name>" (see show/display.go's
+	// liveVideoPathPrefix and show/web/app.js's LIVE_VIDEO_PATH_PREFIX,
+	// which both parse that same convention). The existing round-robin
+	// index (IncrementFeatureItemIndex, used by cycle() for every category)
+	// cycles through this list one camera at a time across repeated
+	// appearances — no new cycling logic needed here.
 	if f.Category == "live_video" {
-		f.FeatureItems = append(f.FeatureItems, FeatureItem{
-			Path:   f.Dir,
-			Length: f.HoldDuration,
-		})
+		for _, name := range cameraNames {
+			f.FeatureItems = append(f.FeatureItems, FeatureItem{
+				Path:   "live_video:" + name,
+				Length: f.HoldDuration,
+			})
+		}
 		return nil
 	}
 	// general slideshow stuff
@@ -202,7 +215,16 @@ func (f *Feature) GetFeatureItems(defaultLength time.Duration) error {
 	}
 	info, err := os.Stat(f.Path)
 	if err != nil {
-		return fmt.Errorf("slide directory not found: %s", f.Path)
+		// A structural category (logo/commercials/candid/...) tolerates its
+		// directory not existing at all exactly like it tolerates an empty
+		// one below — both just mean "nothing to show yet," not an error.
+		// A plain song's directory missing entirely is a real problem
+		// (LoadJSON drops the row), so only categorized rows get this pass.
+		if os.IsNotExist(err) && f.Category != "" {
+			log.Printf("category directory not found: %s: %s\n", f.Category, f.Path)
+			return nil
+		}
+		return fmt.Errorf("slide directory not found: %s: %w", f.Path, err)
 	}
 	if !info.IsDir() {
 		return fmt.Errorf("not a directory: %s", f.Path)

@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"songarooni/config"
 	"songarooni/data"
 )
 
@@ -22,10 +23,11 @@ var embeddedBkgd []byte
 //go:embed web/ChadTV.png
 var embeddedChadTV []byte
 
-// cameraProxyTarget is mediamtx's own default WebRTC port. Proxying /cam/
-// through the show server (rather than having the page's iframe hit this
-// port directly) keeps every URL on the slideshow page same-origin and
-// root-relative, and means a camera that's down/not installed just yields
+// cameraProxyTarget is mediamtx's own default WebRTC port. Proxying each
+// camera's own path through the show server (rather than having the
+// page's iframe hit this port directly) keeps every URL on the slideshow
+// page same-origin and root-relative, and means a camera that's down/not
+// installed just yields
 // a 502 here — already handled by app.js's generic iframe onerror path,
 // with no camera-specific code needed in the slideshow itself.
 var cameraProxyTarget = &url.URL{Scheme: "http", Host: "localhost:8889"}
@@ -41,15 +43,15 @@ const mediamtxAPIAddr = "http://localhost:9997"
 // window.
 const mediamtxReadyCheckTimeout = 2 * time.Second
 
-// mediamtxPathReady asks mediamtx's own status API whether the "cam" path
+// mediamtxPathReady asks mediamtx's own status API whether pathName
 // currently has a live source. ok is false for any network/decode error —
 // callers should treat that as "couldn't tell," not as a confirmed
 // failure; see cameraNeverReady.
-func mediamtxPathReady(ctx context.Context) (ready bool, ok bool) {
+func mediamtxPathReady(ctx context.Context, pathName string) (ready bool, ok bool) {
 	ctx, cancel := context.WithTimeout(ctx, mediamtxReadyCheckTimeout)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, mediamtxAPIAddr+"/v3/paths/get/cam", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, mediamtxAPIAddr+"/v3/paths/get/"+pathName, nil)
 	if err != nil {
 		return false, false
 	}
@@ -80,23 +82,24 @@ func mediamtxPathReady(ctx context.Context) (ready bool, ok bool) {
 const cameraNeverReadyGrace = 3 * time.Second
 const cameraReadyPollInterval = 500 * time.Millisecond
 
-// cameraNeverReady polls mediamtx's readiness every cameraReadyPollInterval
-// and sends once on the returned channel only if the camera is never
-// confirmed ready within cameraNeverReadyGrace — including the case where
-// mediamtx's API can't be reached at all (e.g. the camera feature isn't
-// configured, or mediamtx is mid-restart), since there's equally no point
-// waiting out the full maxRevealWait in either case. If the camera does
-// become ready, the goroutine simply returns without signaling anything,
+// cameraNeverReady polls mediamtx's readiness (for the pathName camera)
+// every cameraReadyPollInterval and sends once on the returned channel
+// only if that camera is never confirmed ready within
+// cameraNeverReadyGrace — including the case where mediamtx's API can't
+// be reached at all (e.g. the camera feature isn't configured, or
+// mediamtx is mid-restart), since there's equally no point waiting out
+// the full maxRevealWait in either case. If the camera does become
+// ready, the goroutine simply returns without signaling anything,
 // leaving the existing browser-driven /advance path to take it from
 // there exactly as it does today. The channel is buffered so this send
 // never blocks/leaks even if displayData has already moved on via
 // another select case.
-func cameraNeverReady(ctx context.Context) <-chan struct{} {
+func cameraNeverReady(ctx context.Context, pathName string) <-chan struct{} {
 	out := make(chan struct{}, 1)
 	go func() {
 		deadline := time.Now().Add(cameraNeverReadyGrace)
 		for {
-			if ready, ok := mediamtxPathReady(ctx); ok && ready {
+			if ready, ok := mediamtxPathReady(ctx, pathName); ok && ready {
 				return
 			}
 			if time.Now().After(deadline) {
@@ -121,6 +124,7 @@ type Slideshow struct {
 
 	defaultLength    time.Duration
 	controlPanelPort int
+	cameraNames      []string // see Run's extra per-camera route registration
 	featureItemChan  chan data.FeatureItem
 	featureChan      chan data.Feature
 
@@ -141,13 +145,14 @@ type Slideshow struct {
 // reaches the main server at the same hostname it reaches this one at,
 // just a different port, so only the port number needs to travel to the
 // page, not a full URL.
-func New(showPort int, parentDir string, featureData *data.Data, defaultLength time.Duration, controlPanelPort int) *Slideshow {
+func New(cfg config.Config, featureData *data.Data) *Slideshow {
 	return &Slideshow{
-		showPort:         showPort,
-		parentDir:        parentDir,
+		showPort:         cfg.ShowPort,
+		parentDir:        cfg.MediaDir,
 		data:             featureData,
-		defaultLength:    defaultLength,
-		controlPanelPort: controlPanelPort,
+		defaultLength:    cfg.SlideIntervalSeconds,
+		controlPanelPort: cfg.ControlPanelPort,
+		cameraNames:      cfg.CameraNames(),
 		featureItemChan:  make(chan data.FeatureItem),
 		featureChan:      make(chan data.Feature),
 		advanceChan:      make(chan struct{}, 1),
@@ -169,11 +174,17 @@ func (s *Slideshow) Run(ctx context.Context) (func(context.Context) error, error
 	mux.HandleFunc("GET /feature", s.sseFeatureHandler)
 	mux.HandleFunc("POST /advance", s.handleAdvance)
 	// mediamtx's WebRTC (WHEP) page needs more than GET here — it POSTs its
-	// SDP offer to /cam/whep and may PATCH/DELETE for ICE trickle/session
-	// teardown — so each method it uses gets its own explicit pattern.
-	// (A single method-less "/cam/" pattern is overided by "/".
-	for _, method := range []string{"GET", "POST", "PATCH", "DELETE", "OPTIONS"} {
-		mux.Handle(method+" /cam/", s.LiveCameraHandler())
+	// SDP offer to /<name>/whep and may PATCH/DELETE for ICE
+	// trickle/session teardown — so each method it uses gets its own
+	// explicit pattern, for every configured camera's own bare name
+	// (no shared prefix: mediamtx's own WHEP session Location header is
+	// root-relative to its own path name, e.g. "/bob/whep/<id>", so the
+	// browser's WHEP client always addresses a camera by its bare name,
+	// never through some namespace we invent on top of it).
+	for _, name := range s.cameraNames {
+		for _, method := range []string{"GET", "POST", "PATCH", "DELETE", "OPTIONS"} {
+			mux.Handle(method+" /"+name+"/", s.LiveCameraHandler())
+		}
 	}
 	mux.Handle("GET /", http.FileServerFS(webAssets)) // index.html, app.js, styles.css
 
@@ -189,15 +200,18 @@ func (s *Slideshow) Run(ctx context.Context) (func(context.Context) error, error
 }
 
 // LiveCameraHandler returns a reverse proxy to mediamtx's WebRTC port, which
-// is where the kiosk page's iframe connects to get the live camera feed. The
-// proxy keeps the kiosk page same-origin and root-relative, and means a
-// camera that's down/not installed just yields a 502 here — already handled
-// by app.js's generic iframe onerror path, with no camera-specific code
-// needed in the slideshow itself.
+// is where the kiosk page's iframe connects to get the live camera feed —
+// addressed by that camera's own bare name (e.g. "/front/"), matching
+// mediamtx's own flat per-camera-name path exactly, so no path rewriting is
+// needed. The proxy keeps the kiosk page same-origin and root-relative, and
+// means a camera that's down/not installed just yields a 502 here — already
+// handled by app.js's generic iframe onerror path, with no camera-specific
+// code needed in the slideshow itself.
 func (s *Slideshow) LiveCameraHandler() http.Handler {
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(r *httputil.ProxyRequest) {
 			r.SetURL(cameraProxyTarget)
+			r.Out.URL.Path = r.In.URL.Path // identity: our URL namespace IS mediamtx's own path namespace now
 			r.Out.Host = r.In.Host
 		},
 	}

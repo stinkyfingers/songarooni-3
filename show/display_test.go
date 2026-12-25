@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"songarooni/config"
 	"songarooni/data"
 )
 
@@ -43,7 +44,7 @@ func resolveFixtures(t *testing.T, parentDir string, featureData data.Data, defa
 	t.Helper()
 	for i := range featureData.Features {
 		featureData.Features[i].Path = filepath.Join(parentDir, featureData.Features[i].Dir)
-		_ = featureData.Features[i].GetFeatureItems(defaultLength)
+		_ = featureData.Features[i].GetFeatureItems(defaultLength, nil)
 	}
 	return featureData
 }
@@ -59,7 +60,7 @@ func TestShowPushesFirstSlideImmediately(t *testing.T) {
 			{ID: 1, Dir: "song-one"},
 		},
 	}, time.Duration(1000)*time.Millisecond)
-	s := New(0, parentDir, &featureData, time.Duration(1000)*time.Millisecond, 8080)
+	s := New(config.Config{MediaDir: parentDir, SlideIntervalSeconds: time.Duration(1000) * time.Millisecond, ControlPanelPort: 8080}, &featureData)
 
 	s.Show(1)
 
@@ -83,7 +84,7 @@ func TestShowCancelsPreviousCycle(t *testing.T) {
 			{ID: 2, Dir: "song-two"},
 		},
 	}, time.Duration(1000)*time.Millisecond)
-	s := New(0, parentDir, &featureData, time.Duration(1000)*time.Millisecond, 8080)
+	s := New(config.Config{MediaDir: parentDir, SlideIntervalSeconds: time.Duration(1000) * time.Millisecond, ControlPanelPort: 8080}, &featureData)
 
 	s.Show(1)
 	recvOrTimeout(t, s.featureItemChan) // consume song 1's first push
@@ -98,7 +99,7 @@ func TestShowCancelsPreviousCycle(t *testing.T) {
 // An id not in dataMap must no-op safely — no push, no panic — rather
 // than cycling a zero-length deck.
 func TestShowHandlesUnknownID(t *testing.T) {
-	s := New(0, "", &data.Data{}, 0, 8080)
+	s := New(config.Config{ControlPanelPort: 8080}, &data.Data{})
 
 	s.Show(999) // must not panic
 
@@ -119,7 +120,7 @@ func TestShowDoesNotPanicOrCycleWhenMainDeckMissing(t *testing.T) {
 			{ID: 1, Dir: "song-one"}, // deliberately never created on disk
 		},
 	}, time.Second)
-	s := New(0, parentDir, &featureData, time.Second, 8080)
+	s := New(config.Config{MediaDir: parentDir, SlideIntervalSeconds: time.Second, ControlPanelPort: 8080}, &featureData)
 
 	s.Show(1) // must not panic
 
@@ -144,7 +145,7 @@ func TestShowStillDisplaysMainDeckWhenCommercialsAndLogoAreEmpty(t *testing.T) {
 			{ID: 300, Dir: "candid-dir-never-created", Category: "candid"},
 		},
 	}, time.Second)
-	s := New(0, parentDir, &featureData, time.Second, 8080)
+	s := New(config.Config{MediaDir: parentDir, SlideIntervalSeconds: time.Second, ControlPanelPort: 8080}, &featureData)
 
 	s.Show(1)
 
@@ -171,7 +172,7 @@ func TestShowInterleavesCandid(t *testing.T) {
 		},
 	}, 0)
 
-	s := New(0, parentDir, &featureData, 0, 8080)
+	s := New(config.Config{MediaDir: parentDir, ControlPanelPort: 8080}, &featureData)
 
 	s.Show(1)
 
@@ -210,7 +211,7 @@ func TestShowDoesNotPanicWhenFrequenciesAreZero(t *testing.T) {
 			{ID: 300, Dir: "candid-dir-never-created", Category: "candid"},
 		},
 	}, time.Millisecond)
-	s := New(0, parentDir, &featureData, time.Millisecond, 8080)
+	s := New(config.Config{MediaDir: parentDir, SlideIntervalSeconds: time.Millisecond, ControlPanelPort: 8080}, &featureData)
 
 	s.Show(1) // must not panic on the first (or any) iteration
 
